@@ -706,11 +706,26 @@ Test("R-07", "Wrong-key stage diagnosis: which step changes the database or WAL 
     steps.Add(("after dispose", Fp()));
     var firstChange = steps.FirstOrDefault(st => st.Fingerprint != initial);
     string trace = string.Join(" | ", steps.Select(st => st.Stage + ": " + (st.Fingerprint == initial ? "unchanged" : "CHANGED")));
+    // Integrity after the wrong-key session, checked with the correct key (information, and part of the verdict).
+    string afterCorrectKey;
+    try
+    {
+        using var ok = OpenGuarded(db7, key7, createNew: false);
+        afterCorrectKey = $"correct-key reopen: integrity_check={Scalar(ok, "PRAGMA integrity_check")}, rows={CountRows(ok)}";
+    }
+    catch (Exception openEx)
+    {
+        afterCorrectKey = "correct-key reopen FAILED: " + openEx.GetType().Name;
+    }
     if (firstChange.Stage is not null)
     {
-        throw new SpikeAssertionException($"first change at '{firstChange.Stage}'; {ByteDiff(snapshot, db7)}; trace: {trace}");
+        throw new SpikeAssertionException($"first change at '{firstChange.Stage}'; {ByteDiff(snapshot, db7)}; {afterCorrectKey}; trace: {trace}");
     }
-    return "no change at any step: " + trace;
+    if (!afterCorrectKey.Contains("integrity_check=ok", StringComparison.Ordinal))
+    {
+        throw new SpikeAssertionException($"no change in bytes, but {afterCorrectKey}");
+    }
+    return $"no change at any step: {trace}; {afterCorrectKey}";
 });
 
 // ---- Output ----------------------------------------------------------------------------------
