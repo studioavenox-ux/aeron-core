@@ -4,7 +4,7 @@
 
 This file records third-party projects and packages that AERON references, has audited, or has incorporated. It is maintained alongside the adoption audit in [`docs/foundation/`](docs/foundation/SIR-THADDEUS-ADOPTION-AUDIT.md).
 
-## 1. Upstream project: Sir Thaddeus (reference, not yet incorporated)
+## 1. Upstream project: Sir Thaddeus (incorporated in part: memory store)
 
 - **Project:** Sir Thaddeus
 - **Repository:** https://github.com/raydeStar/sir-thaddeus
@@ -12,7 +12,7 @@ This file records third-party projects and packages that AERON references, has a
 - **Licence:** Apache License, Version 2.0 (upstream `LICENSE`, verified via the GitHub licence API)
 - **Copyright:** The upstream `LICENSE` does not name a copyright holder. Attribution is to the upstream project and its owner, `raydeStar`, and its contributors.
 - **NOTICE file:** none exists upstream.
-- **Current use in AERON:** **none.** No upstream source has been copied into this repository. The upstream was audited only. Module-level reuse, if approved later, will carry an attribution header and be recorded in `docs/foundation/MIGRATION-MAP.md`.
+- **Current use in AERON:** Phase 1 memory store, copied and adapted into `src/Aeron.Infrastructure/Memory/` (domain model, retrieval rules, SQLite/FTS5 store and schema), from upstream `packages/memory/SirThaddeus.Memory` and `packages/memory-sqlite/SirThaddeus.Memory.Sqlite` at `845b50c`. Each ported file carries an attribution header. The embedding and LLM-client path was removed. The upstream `LICENSE` is bundled at `src/Aeron.Infrastructure/Memory/LICENSE-SIR-THADDEUS-APACHE-2.0.txt`. Excluded from this port: `AutoMemoryExtractor` (stores without consent), all model downloads, and all LLM and embedding clients. Recorded in `docs/foundation/MIGRATION-MAP.md`.
 - **Trademark:** Apache-2.0 §6 grants no trademark rights. "Sir Thaddeus" is not AERON's product name.
 
 ## 2. Dependencies assessed by the audit
@@ -42,7 +42,7 @@ Licences were confirmed from GitHub repository metadata unless marked otherwise.
 
 ## 3. Attribution obligations
 
-- Apache-2.0 requires that any redistribution of upstream source includes a copy of the licence and preserves copyright, patent, trademark and attribution notices. Because no upstream source is redistributed here, a copy of the licence is not yet bundled. This must be done before any port is merged.
+- Apache-2.0 requires that any redistribution of upstream source includes a copy of the licence and preserves copyright, patent, trademark and attribution notices. The licence copy is bundled with the ported memory code (see section 1).
 - Any modified file ported from upstream must carry a prominent notice stating that it was changed.
 
 ## 4. Maintenance
