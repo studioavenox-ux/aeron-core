@@ -728,6 +728,28 @@ Test("R-07", "Wrong-key stage diagnosis: which step changes the database or WAL 
     return $"no change at any step: {trace}; {afterCorrectKey}";
 });
 
+Test("R-08", "Control for R-07: same sequence with the CORRECT key; does closing a correctly keyed session change the files?", () =>
+{
+    string db8 = Path.Combine(workDir, "r-control.db");
+    string walPath8 = db8 + "-wal";
+    string key8 = RandomKey();
+    RunCrashCycle(python, childScript, dllPath, db8, key8, Path.Combine(workDir, "r-control-progress.txt"), 10,
+        t => t.Contains("OPEN_TXN", StringComparison.Ordinal));
+    string snapshot8 = Path.Combine(workDir, "r-control-before.bin");
+    File.Copy(db8, snapshot8, overwrite: true);
+    string Fp8() => $"db={FileHashOrNone(db8)} wal={FileHashOrNone(walPath8)}";
+    string initial8 = Fp8();
+    string afterOpen8;
+    using (var good = OpenGuarded(db8, key8, createNew: false))
+    {
+        afterOpen8 = "correct-key read ok, rows " + CountRows(good);
+    }
+    string afterDispose8 = Fp8();
+    bool changed8 = afterDispose8 != initial8;
+    string diag8 = changed8 ? ByteDiff(snapshot8, db8) : "no change";
+    return $"correct-key session: {afterOpen8}; bytes after dispose: {(changed8 ? "CHANGED" : "unchanged")}; {diag8}";
+});
+
 // ---- Output ----------------------------------------------------------------------------------
 int failures = results.Count(r => r.Status == "FAIL");
 int partials = results.Count(r => r.Partial);
