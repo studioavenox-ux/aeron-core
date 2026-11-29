@@ -204,4 +204,21 @@ public interface IMemoryStore
     /// safe (and recommended) to call on every startup.
     /// </summary>
     Task EnsureSchemaAsync(CancellationToken ct = default);
+
+    // ── Document operations (AERON) ──────────────────────────────────
+
+    /// <summary>
+    /// Atomically stores document metadata and its chunks. Re-ingesting the same document id
+    /// replaces the previous version. Every chunk must be SourceType "doc" with SourceRef equal
+    /// to the document id.
+    /// </summary>
+    Task<MemoryDocument> StoreDocumentAsync(
+        MemoryDocument document, IReadOnlyList<MemoryChunk> chunks, CancellationToken ct = default);
+
+    Task<MemoryDocument?> FindDocumentAsync(string documentId, CancellationToken ct = default);
+
+    Task<IReadOnlyList<MemoryDocument>> ListDocumentsAsync(int maxRecords, CancellationToken ct = default);
+
+    /// <summary>Removes a document and all of its chunks. Returns false when the document is unknown.</summary>
+    Task<bool> DeleteDocumentAsync(string documentId, CancellationToken ct = default);
 }

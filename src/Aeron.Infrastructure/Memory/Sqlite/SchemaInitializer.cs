@@ -225,6 +225,24 @@ public static class SchemaInitializer
         "ALTER TABLE memory_nuggets ADD COLUMN embedding_dims INTEGER"
     ];
 
+    // AERON document metadata. Chunks for a document live in memory_chunks; this table
+    // holds the document-level record (title, digest, size, chunk count, ingest time).
+    private static readonly string[] DocumentStatements =
+    [
+        """
+        CREATE TABLE IF NOT EXISTS memory_documents (
+            document_id     TEXT PRIMARY KEY,
+            title           TEXT NOT NULL,
+            media_type      TEXT NOT NULL,
+            sha256          TEXT NOT NULL,
+            byte_length     INTEGER NOT NULL,
+            chunk_count     INTEGER NOT NULL,
+            ingested_at_utc TEXT NOT NULL
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_memory_documents_ingested ON memory_documents(ingested_at_utc)"
+    ];
+
     /// <summary>
     /// Ensures all required tables and indexes exist in the database.
     /// Also runs forward-only migrations for schema evolution.
@@ -233,7 +251,7 @@ public static class SchemaInitializer
         SqliteConnection connection, CancellationToken ct = default)
     {
         // Create tables / indexes / triggers
-        foreach (var sql in Statements)
+        foreach (var sql in Statements.Concat(DocumentStatements))
         {
             using var cmd = connection.CreateCommand();
             cmd.CommandText = sql;

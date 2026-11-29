@@ -415,6 +415,181 @@ public sealed class SqliteMemoryStore : IMemoryStore, IMemoryResetStore, IDispos
     }
 
     // ─────────────────────────────────────────────────────────────────
+    // Document Operations (AERON)
+    // ─────────────────────────────────────────────────────────────────
+
+    /// <inheritdoc />
+    public async Task<MemoryDocument> StoreDocumentAsync(
+        MemoryDocument document, IReadOnlyList<MemoryChunk> chunks, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(chunks);
+        foreach (var chunk in chunks)
+        {
+            if (chunk.SourceType != "doc" || chunk.SourceRef != document.DocumentId)
+            {
+                throw new ArgumentException(
+                    "Every document chunk must be SourceType 'doc' and reference its document id.",
+                    nameof(chunks));
+            }
+        }
+
+        var conn = await GetConnectionAsync(ct);
+        await _lock.WaitAsync(ct);
+        try
+        {
+            await using var transaction = await conn.BeginTransactionAsync(ct);
+            var tx = (SqliteTransaction)transaction;
+
+            using (var del = NewDocumentCommand(conn, tx,
+                "DELETE FROM memory_chunks WHERE source_type = 'doc' AND source_ref = @id"))
+            {
+                del.Parameters.AddWithValue("@id", document.DocumentId);
+                await del.ExecuteNonQueryAsync(ct);
+            }
+
+            using (var del = NewDocumentCommand(conn, tx,
+                "DELETE FROM memory_documents WHERE document_id = @id"))
+            {
+                del.Parameters.AddWithValue("@id", document.DocumentId);
+                await del.ExecuteNonQueryAsync(ct);
+            }
+
+            foreach (var chunk in chunks)
+            {
+                using var insert = NewDocumentCommand(conn, tx, """
+                    INSERT INTO memory_chunks
+                        (chunk_id, source_type, source_ref, text,
+                         when_iso, sensitivity, is_deleted, embedding, embedding_model, embedding_dims)
+                    VALUES (@id, 'doc', @srcRef, @text, NULL, @sens, 0, NULL, NULL, NULL)
+                    """);
+                insert.Parameters.AddWithValue("@id", chunk.ChunkId);
+                insert.Parameters.AddWithValue("@srcRef", document.DocumentId);
+                insert.Parameters.AddWithValue("@text", chunk.Text);
+                insert.Parameters.AddWithValue("@sens", chunk.Sensitivity.ToString().ToLowerInvariant());
+                await insert.ExecuteNonQueryAsync(ct);
+            }
+
+            using (var insertDoc = NewDocumentCommand(conn, tx, """
+                INSERT INTO memory_documents
+                    (document_id, title, media_type, sha256, byte_length, chunk_count, ingested_at_utc)
+                VALUES (@id, @title, @mediaType, @sha, @bytes, @chunks, @ingested)
+                """))
+            {
+                insertDoc.Parameters.AddWithValue("@id", document.DocumentId);
+                insertDoc.Parameters.AddWithValue("@title", document.Title);
+                insertDoc.Parameters.AddWithValue("@mediaType", document.MediaType);
+                insertDoc.Parameters.AddWithValue("@sha", document.Sha256Hex);
+                insertDoc.Parameters.AddWithValue("@bytes", document.ByteLength);
+                insertDoc.Parameters.AddWithValue("@chunks", document.ChunkCount);
+                insertDoc.Parameters.AddWithValue(
+                    "@ingested", document.IngestedAtUtc.ToString("o", System.Globalization.CultureInfo.InvariantCulture));
+                await insertDoc.ExecuteNonQueryAsync(ct);
+            }
+
+            await transaction.CommitAsync(ct);
+            return document;
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<MemoryDocument?> FindDocumentAsync(string documentId, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(documentId);
+        var conn = await GetConnectionAsync(ct);
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = DocumentSelectSql + " WHERE document_id = @id";
+        cmd.Parameters.AddWithValue("@id", documentId);
+        using var reader = await cmd.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) ? ReadDocument(reader) : null;
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<MemoryDocument>> ListDocumentsAsync(int maxRecords, CancellationToken ct = default)
+    {
+        if (maxRecords < 1 || maxRecords > 500)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxRecords), "maxRecords must be between 1 and 500.");
+        }
+
+        var conn = await GetConnectionAsync(ct);
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = DocumentSelectSql + " ORDER BY ingested_at_utc DESC, document_id LIMIT @limit";
+        cmd.Parameters.AddWithValue("@limit", maxRecords);
+        using var reader = await cmd.ExecuteReaderAsync(ct);
+        var items = new List<MemoryDocument>();
+        while (await reader.ReadAsync(ct))
+        {
+            items.Add(ReadDocument(reader));
+        }
+
+        return items;
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> DeleteDocumentAsync(string documentId, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(documentId);
+        var conn = await GetConnectionAsync(ct);
+        await _lock.WaitAsync(ct);
+        try
+        {
+            await using var transaction = await conn.BeginTransactionAsync(ct);
+            var tx = (SqliteTransaction)transaction;
+
+            using (var delChunks = NewDocumentCommand(conn, tx,
+                "DELETE FROM memory_chunks WHERE source_type = 'doc' AND source_ref = @id"))
+            {
+                delChunks.Parameters.AddWithValue("@id", documentId);
+                await delChunks.ExecuteNonQueryAsync(ct);
+            }
+
+            int removed;
+            using (var delDoc = NewDocumentCommand(conn, tx,
+                "DELETE FROM memory_documents WHERE document_id = @id"))
+            {
+                delDoc.Parameters.AddWithValue("@id", documentId);
+                removed = await delDoc.ExecuteNonQueryAsync(ct);
+            }
+
+            await transaction.CommitAsync(ct);
+            return removed > 0;
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    private const string DocumentSelectSql =
+        "SELECT document_id, title, media_type, sha256, byte_length, chunk_count, ingested_at_utc FROM memory_documents";
+
+    private static SqliteCommand NewDocumentCommand(SqliteConnection conn, SqliteTransaction tx, string sql)
+    {
+        var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = sql;
+        return cmd;
+    }
+
+    private static MemoryDocument ReadDocument(SqliteDataReader reader) => new()
+    {
+        DocumentId = reader.GetString(0),
+        Title = reader.GetString(1),
+        MediaType = reader.GetString(2),
+        Sha256Hex = reader.GetString(3),
+        ByteLength = reader.GetInt64(4),
+        ChunkCount = reader.GetInt32(5),
+        IngestedAtUtc = DateTimeOffset.ParseExact(
+            reader.GetString(6), "o", System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.RoundtripKind),
+    };
+
+    // ─────────────────────────────────────────────────────────────────
     // Browse Operations (paginated listing for UI browsers)
     // ─────────────────────────────────────────────────────────────────
 
@@ -638,6 +813,7 @@ public sealed class SqliteMemoryStore : IMemoryStore, IMemoryResetStore, IDispos
                          "memory_facts",
                          "memory_events",
                          "memory_chunks",
+                         "memory_documents",
                          "profile_cards",
                          "memory_nuggets",
                      })
