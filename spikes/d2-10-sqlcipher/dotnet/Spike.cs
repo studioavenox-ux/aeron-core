@@ -166,7 +166,7 @@ Test("S-05c", "Microsoft.Data.Sqlite Password= keyword opens and reads a keyed d
 {
     string p = Path.Combine(workDir, "enc-mds.db");
     string key = RandomKey();
-    using (var c = new SqliteConnection($"Data Source={p};Password={key}"))
+    using (var c = new SqliteConnection($"Data Source={p};Password={key};Pooling=False"))
     {
         c.Open();
         Exec(c, "CREATE TABLE t(x)");
@@ -392,7 +392,8 @@ static string Required(Dictionary<string, string> map, string key)
 
 static SqliteConnection Open(string path, string? key = null)
 {
-    var csb = new SqliteConnectionStringBuilder { DataSource = path };
+    // Pooling disabled: a pooled, previously keyed connection must never answer a wrong-key or unkeyed check.
+    var csb = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false };
     var c = new SqliteConnection(csb.ToString());
     c.Open();
     if (key is not null) Exec(c, $"PRAGMA key = '{key}'");

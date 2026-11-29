@@ -70,6 +70,7 @@ jobs:
           $native = "$env:RUNNER_TEMP/d2-10-native/${{ matrix.candidate }}"
           $out    = "$env:RUNNER_TEMP/d2-10-results/${{ matrix.candidate }}"
           $work   = "$env:RUNNER_TEMP/d2-10-work/${{ matrix.candidate }}"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
           dotnet run spikes/d2-10-sqlcipher/dotnet/Spike.cs -- `
             --candidate "${{ matrix.candidate }}" `
             --dll "$native/e_sqlite3.dll" `
@@ -77,8 +78,36 @@ jobs:
             --out "$out" `
             --workdir "$work" `
             --python "${{ steps.python.outputs.python-path }}" `
-            --fixture spikes/d2-10-sqlcipher/dotnet/stock_fixture.py
+            --fixture spikes/d2-10-sqlcipher/dotnet/stock_fixture.py 2>&1 | Tee-Object -FilePath "$out/dotnet-run.log"
           if ($LASTEXITCODE -ne 0) { throw "S0 spike reported failures (exit $LASTEXITCODE)." }
+
+      - name: Report spike results as annotations (always)
+        # Job logs and artifacts are not readable outside GitHub; annotations are. Non-secret output only.
+        if: always()
+        shell: pwsh
+        run: |
+          function Escape-Annotation([string]$t) {
+            return ($t -replace '%', '%25' -replace "`r", '%0D' -replace "`n", '%0A')
+          }
+          $c = '${{ matrix.candidate }}'
+          $out = "$env:RUNNER_TEMP/d2-10-results/$c"
+          $log = Join-Path $out 'dotnet-run.log'
+          if (Test-Path -LiteralPath $log) {
+            foreach ($line in (Get-Content -LiteralPath $log)) {
+              if ($line -match 'error (CS|NU|MSB)\d+|Unhandled exception|Exception:') {
+                Write-Host ("::error title=S0 {0} compile/runtime::{1}" -f $c, (Escape-Annotation $line.Substring(0, [Math]::Min(900, $line.Length))))
+              }
+            }
+          } else {
+            Write-Host "::error title=S0 $c::dotnet run produced no log (build step failed before the spike ran)"
+          }
+          $json = Join-Path $out 'results.json'
+          if (Test-Path -LiteralPath $json) {
+            foreach ($r in (Get-Content -LiteralPath $json -Raw | ConvertFrom-Json)) {
+              $msg = Escape-Annotation ("{0} {1} {2} :: {3}" -f $r.Id, $r.Status, $r.Name, $r.Detail)
+              if ($r.Status -eq 'PASS') { Write-Host "::notice title=S0 $c::$msg" } else { Write-Host "::error title=S0 $c::$msg" }
+            }
+          }
 
       - name: Publish spike evidence
         if: always()
