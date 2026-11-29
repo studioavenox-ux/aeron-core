@@ -45,13 +45,14 @@ jobs:
       - name: Verify toolchain
         shell: pwsh
         run: |
+          # Probe only. MSVC is imported by the build script (VsDevCmd), so cl/nmake are
+          # intentionally not on PATH here. Non-zero native exit codes must not fail this step.
+          $perl = Get-Command perl -ErrorAction SilentlyContinue
+          Write-Host "perl: $(if ($perl) { $perl.Source } else { 'NOT FOUND' })"
           dotnet --version
           python --version
           cmake --version
           git --version
-          perl -v | Select-Object -First 2
-          where.exe cl.exe nmake.exe 2>$null
-          Write-Host "Toolchain probe complete (VS C++ tools are imported by the build script)."
 
       - name: Build SQLite3 Multiple Ciphers from pinned source
         if: matrix.candidate == 'sqlite3mc'
