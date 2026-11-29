@@ -6,7 +6,7 @@
 
 - **Branch:** `arena/64f6701f-aeron-core`
 - **Baseline:** `134324b` (Phase 1 memory integration; Windows CI success on push run `46229011865` and pull_request run `46229015619`)
-- **Companion document:** `docs/foundation/D2-10-SPIKE-REPORT.md` (spike plan and status; no spike has run)
+- **Companion document:** `docs/foundation/D2-10-SPIKE-REPORT.md`. S0 spike executed in Windows CI (run 46274363108, commit `ffc95fa`). Result: 21 of 22 tests pass on each candidate. Not passed under the plan's own rule: S-09 partial, and an added test (S-05c, `Password=` keyword) fails on both. Non-production evidence only. Nothing in this proposal is approved.
 - **Phase:** Proposal only. No source change, no dependency change, no Phase 2 work.
 
 ---
