@@ -1,0 +1,21 @@
+{
+  "_comment": "NON-PRODUCTION D2-10 S0 spike. Every upstream source is pinned to a full commit SHA and verified after checkout. No prebuilt native binary is downloaded.",
+  "sqlcipher": {
+    "url": "https://github.com/sqlcipher/sqlcipher.git",
+    "tag": "v4.20.0",
+    "commit": "355d4db92d3404e71faa8088d071a71d767807f4",
+    "licence_files": [ "LICENSE.md", "SQLITE_LICENSE.md" ]
+  },
+  "openssl": {
+    "url": "https://github.com/openssl/openssl.git",
+    "tag": "openssl-3.5.9",
+    "commit": "45e844fa2a14ec92d146bd8f5778ac130b6625fb",
+    "licence_files": [ "LICENSE.txt" ]
+  },
+  "sqlite3mc": {
+    "url": "https://github.com/utelle/SQLite3MultipleCiphers.git",
+    "tag": "v2.7.1",
+    "commit": "1bc3b686f5306cd110d364b253a30c3b0bf80b32",
+    "licence_files": [ "LICENSE" ]
+  }
+}

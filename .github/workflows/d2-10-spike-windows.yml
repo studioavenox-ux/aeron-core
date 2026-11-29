@@ -1,0 +1,91 @@
+name: D2-10 S0 Encryption Spike (non-production)
+
+# NON-PRODUCTION. Isolated feasibility spike for D2-10 / proposed D2-11.
+# Not part of AERON Windows CI (ci-windows.yml), not referenced by Aeron.sln, and not a release gate.
+# Builds two candidates from pinned upstream source on a Windows x64 runner and runs the same tests.
+# No prebuilt native binary is downloaded. Synthetic data only.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - arena/64f6701f-aeron-core
+    paths:
+      - 'spikes/d2-10-sqlcipher/**'
+      - '.github/workflows/d2-10-spike-windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  spike:
+    name: S0 spike (${{ matrix.candidate }} · Windows x64)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        candidate: [sqlite3mc, sqlcipher]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup .NET 10 LTS SDK (global.json)
+        uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - name: Setup Python (stock SQLite cross-check only)
+        id: python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Verify toolchain
+        shell: pwsh
+        run: |
+          dotnet --version
+          python --version
+          cmake --version
+          git --version
+          perl -v | Select-Object -First 2
+          where.exe cl.exe nmake.exe 2>$null
+          Write-Host "Toolchain probe complete (VS C++ tools are imported by the build script)."
+
+      - name: Build SQLite3 Multiple Ciphers from pinned source
+        if: matrix.candidate == 'sqlite3mc'
+        shell: pwsh
+        run: pwsh -NoProfile -File spikes/d2-10-sqlcipher/native/Build-SQLite3MC.ps1 -OutDir "$env:RUNNER_TEMP/d2-10-native/sqlite3mc"
+
+      - name: Build SQLCipher (OpenSSL backend) from pinned source
+        if: matrix.candidate == 'sqlcipher'
+        shell: pwsh
+        run: pwsh -NoProfile -File spikes/d2-10-sqlcipher/native/Build-SQLCipher.ps1 -OutDir "$env:RUNNER_TEMP/d2-10-native/sqlcipher"
+
+      - name: Run S0 spike tests
+        shell: pwsh
+        run: |
+          $native = "$env:RUNNER_TEMP/d2-10-native/${{ matrix.candidate }}"
+          $out    = "$env:RUNNER_TEMP/d2-10-results/${{ matrix.candidate }}"
+          $work   = "$env:RUNNER_TEMP/d2-10-work/${{ matrix.candidate }}"
+          dotnet run spikes/d2-10-sqlcipher/dotnet/Spike.cs -- `
+            --candidate "${{ matrix.candidate }}" `
+            --dll "$native/e_sqlite3.dll" `
+            --manifest "$native/manifest.json" `
+            --out "$out" `
+            --workdir "$work" `
+            --python "${{ steps.python.outputs.python-path }}" `
+            --fixture spikes/d2-10-sqlcipher/dotnet/stock_fixture.py
+          if ($LASTEXITCODE -ne 0) { throw "S0 spike reported failures (exit $LASTEXITCODE)." }
+
+      - name: Publish spike evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: d2-10-s0-${{ matrix.candidate }}
+          path: |
+            ${{ runner.temp }}/d2-10-native/${{ matrix.candidate }}
+            ${{ runner.temp }}/d2-10-results/${{ matrix.candidate }}
+          retention-days: 14
+          if-no-files-found: warn
