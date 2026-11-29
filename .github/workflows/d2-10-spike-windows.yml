@@ -64,6 +64,50 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File spikes/d2-10-sqlcipher/native/Build-SQLCipher.ps1 -OutDir "$env:RUNNER_TEMP/d2-10-native/sqlcipher"
 
+      - name: Rebuild SQLite3MC from clean work directory (reproducibility)
+        if: matrix.candidate == 'sqlite3mc'
+        shell: pwsh
+        run: pwsh -NoProfile -File spikes/d2-10-sqlcipher/native/Build-SQLite3MC.ps1 -OutDir "$env:RUNNER_TEMP/d2-10-native-repro/sqlite3mc" -WorkDir "$env:RUNNER_TEMP/d2-10-build-repro"
+
+      - name: Rebuild SQLCipher from clean work directory (reproducibility)
+        if: matrix.candidate == 'sqlcipher'
+        shell: pwsh
+        run: pwsh -NoProfile -File spikes/d2-10-sqlcipher/native/Build-SQLCipher.ps1 -OutDir "$env:RUNNER_TEMP/d2-10-native-repro/sqlcipher" -WorkDir "$env:RUNNER_TEMP/d2-10-build-repro"
+
+      - name: Compare the two builds (reproducibility)
+        if: always()
+        shell: pwsh
+        run: |
+          $c = '${{ matrix.candidate }}'
+          $a = "$env:RUNNER_TEMP/d2-10-native/$c/e_sqlite3.dll"
+          $b = "$env:RUNNER_TEMP/d2-10-native-repro/$c/e_sqlite3.dll"
+          $out = "$env:RUNNER_TEMP/d2-10-results/$c"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          if (-not ((Test-Path -LiteralPath $a) -and (Test-Path -LiteralPath $b))) {
+            "NOT COMPARED: one or both builds missing" | Set-Content -LiteralPath "$out/reproducibility.txt"
+            Write-Host "::error title=S0 $c reproducibility::one or both builds missing; not compared"
+            exit 0
+          }
+          $ha = (Get-FileHash -LiteralPath $a -Algorithm SHA256).Hash.ToLowerInvariant()
+          $hb = (Get-FileHash -LiteralPath $b -Algorithm SHA256).Hash.ToLowerInvariant()
+          $same = $ha -eq $hb
+          $lines = @(
+            "candidate: $c",
+            "build_1_sha256: $ha",
+            "build_2_sha256: $hb",
+            "bit_for_bit_identical: $same",
+            "build_1_manifest: $env:RUNNER_TEMP/d2-10-native/$c/manifest.json",
+            "build_2_manifest: $env:RUNNER_TEMP/d2-10-native-repro/$c/manifest.json"
+          )
+          $lines | Set-Content -LiteralPath "$out/reproducibility.txt"
+          $lines | ForEach-Object { Write-Host $_ }
+          if ($same) {
+            Write-Host "::notice title=S0 $c reproducibility::bit-for-bit identical ($ha)"
+          } else {
+            Write-Host "::error title=S0 $c reproducibility::NOT identical: $ha vs $hb"
+          }
+          exit 0
+
       - name: Run S0 spike tests
         shell: pwsh
         run: |
@@ -121,5 +165,6 @@ jobs:
           path: |
             ${{ runner.temp }}/d2-10-native/${{ matrix.candidate }}
             ${{ runner.temp }}/d2-10-results/${{ matrix.candidate }}
+            ${{ runner.temp }}/d2-10-native-repro/${{ matrix.candidate }}
           retention-days: 14
           if-no-files-found: warn

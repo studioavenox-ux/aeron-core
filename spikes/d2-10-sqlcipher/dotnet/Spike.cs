@@ -315,6 +315,364 @@ Test("D-01", "No second native SQLite loaded (no bundle_e_sqlite3 or SourceGear 
     return string.Join(", ", names);
 });
 
+// ---- W: controlled keyed-open wrapper. S-05c is NOT changed. This evaluates a replacement path. ----
+string wKey1 = RandomKey();
+string wKey2 = RandomKey();
+string wPath = Path.Combine(workDir, "w-guarded.db");
+
+Test("W-01", "Guarded open: create, write, reopen with the same key, read back", () =>
+{
+    using (var c = OpenGuarded(wPath, wKey1, createNew: true))
+    {
+        Exec(c, "CREATE TABLE t(x)");
+        Exec(c, "INSERT INTO t VALUES ('guard-ok')");
+    }
+    using var r = OpenGuarded(wPath, wKey1, createNew: false);
+    Expect(Scalar(r, "SELECT x FROM t") == "guard-ok", "readback mismatch");
+    return "create + reopen + readback ok";
+});
+
+Test("W-02", "Guarded open: wrong key refused; exception has no key material, no SQL, no inner exception", () =>
+{
+    var ex = ExpectGuardedFailure(() => OpenGuarded(wPath, wKey2, createNew: false));
+    string text = ex.ToString();
+    Expect(!text.Contains(wKey1, StringComparison.Ordinal) && !text.Contains(wKey2, StringComparison.Ordinal), "key material in exception text");
+    Expect(ex.InnerException is null, "exception carries an inner exception");
+    Expect(ex.SqliteCode == SqliteNotADatabase, $"sqlite code {ex.SqliteCode}");
+    return $"refused with sqlite code {ex.SqliteCode}; no key material; no inner exception";
+});
+
+Test("W-03", "Guarded open: missing database refused when createNew=false; no file created", () =>
+{
+    string p = Path.Combine(workDir, "w-missing.db");
+    ExpectGuardedFailure(() => OpenGuarded(p, wKey1, createNew: false));
+    Expect(!AnySidecarExists(p), "a database file was created");
+    return "refused; no file created";
+});
+
+Test("W-04", "Guarded open: createNew over an existing file refused; file bytes unchanged", () =>
+{
+    string before = Sha256File(wPath);
+    ExpectGuardedFailure(() => OpenGuarded(wPath, wKey2, createNew: true));
+    Expect(Sha256File(wPath) == before, "existing database modified by refused create");
+    return "refused; sha256 unchanged";
+});
+
+Test("W-05", "Guarded create: new file has no plaintext SQLite header and no plaintext marker", () =>
+{
+    string p = Path.Combine(workDir, "w-new.db");
+    const string marker = "GUARD-MARKER-9C1E";
+    using (var c = OpenGuarded(p, RandomKey(), createNew: true))
+    {
+        Exec(c, "PRAGMA journal_mode = WAL");
+        Exec(c, "CREATE TABLE t(x)");
+        Exec(c, $"INSERT INTO t VALUES ('{marker}')");
+        Exec(c, "PRAGMA wal_checkpoint(TRUNCATE)");
+    }
+    byte[] head = ReadHead(p, 16);
+    byte[] plainHeader = Encoding.ASCII.GetBytes("SQLite format 3\0");
+    Expect(!head.AsSpan().SequenceEqual(plainHeader), "plaintext SQLite header present");
+    Expect(!FileContains(p, marker), "marker visible in file bytes");
+    return "no plaintext header; marker absent";
+});
+
+Test("W-06", "Guarded file: a raw unkeyed connection cannot read it", () =>
+{
+    using var raw = Open(wPath);
+    int code = ExpectSqliteError(() => Scalar(raw, "SELECT count(*) FROM t"));
+    Expect(code == SqliteNotADatabase, $"code {code}");
+    return $"raw open rejected with sqlite code {code}";
+});
+
+Test("W-07", "Guarded open: alternating right and wrong keys never grant access or poison later opens", () =>
+{
+    for (int i = 0; i < 5; i++)
+    {
+        using (var ok = OpenGuarded(wPath, wKey1, createNew: false))
+        {
+            Expect(Scalar(ok, "SELECT count(*) FROM t") == "1", "row count mismatch");
+        }
+        ExpectGuardedFailure(() => OpenGuarded(wPath, wKey2, createNew: false));
+    }
+    return "5 cycles: correct key read ok; wrong key refused every time";
+});
+
+Test("W-08", "Guarded open: empty key refused before any file is touched", () =>
+{
+    string p = Path.Combine(workDir, "w-emptykey.db");
+    ExpectGuardedFailure(() => OpenGuarded(p, "", createNew: true));
+    Expect(!AnySidecarExists(p), "file created with empty key");
+    return "refused; nothing created";
+});
+
+Test("W-09", "Guarded open: managed console output contains no key material during a wrong-key attempt", () =>
+{
+    var originalOut = Console.Out;
+    var originalErr = Console.Error;
+    var captured = new StringWriter();
+    Console.SetOut(captured);
+    Console.SetError(captured);
+    try
+    {
+        ExpectGuardedFailure(() => OpenGuarded(wPath, wKey2, createNew: false));
+    }
+    finally
+    {
+        Console.SetOut(originalOut);
+        Console.SetError(originalErr);
+    }
+    string text = captured.ToString();
+    Expect(!text.Contains(wKey1, StringComparison.Ordinal) && !text.Contains(wKey2, StringComparison.Ordinal), "key material in managed console output");
+    return $"managed console output {text.Length} chars, no key material. Native stderr is NOT captured by this test (see S-09 findings).";
+});
+
+// ---- S-09 (completed): temporary-file, journal and concurrency confidentiality. Every file observed is recorded. ----
+string tmpRoot = Path.Combine(workDir, "s09-tmp");
+
+Test("S-09a", "Temp FILE: sorter spill files observed mid-query contain no plaintext", () =>
+{
+    string token = "S09A-PLAINTEXT-MARK";
+    string dir = Path.Combine(tmpRoot, "a");
+    string dbPath = Path.Combine(workDir, "s09a.db");
+    using var c = OpenGuarded(dbPath, RandomKey(), createNew: true);
+    Exec(c, "PRAGMA temp_store = FILE");
+    Exec(c, "PRAGMA cache_size = -64");
+    Exec(c, "CREATE TABLE big(id INTEGER PRIMARY KEY, body TEXT)");
+    BulkInsert(c, "big", 60000, token, ownTransaction: true);
+    List<FileObservation>? seen = null;
+    WithTempDir(dir, () =>
+    {
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT body FROM big ORDER BY body";
+        using var rd = cmd.ExecuteReader();
+        Expect(rd.Read(), "no rows returned");
+        seen = ScanTree(dir, token);
+    });
+    if (seen!.Count == 0) throw new InconclusiveException("no temp files observed; the sorter did not spill");
+    Expect(!seen.Any(f => f.HasToken), "plaintext token found in temp files: " + Describe(seen));
+    return "observed mid-query: " + Describe(seen);
+});
+
+Test("S-09b", "Temp MEMORY: any temp files observed mid-query contain no plaintext", () =>
+{
+    string token = "S09B-PLAINTEXT-MARK";
+    string dir = Path.Combine(tmpRoot, "b");
+    string dbPath = Path.Combine(workDir, "s09b.db");
+    using var c = OpenGuarded(dbPath, RandomKey(), createNew: true);
+    Exec(c, "PRAGMA temp_store = MEMORY");
+    Exec(c, "PRAGMA cache_size = -64");
+    Exec(c, "CREATE TABLE big(id INTEGER PRIMARY KEY, body TEXT)");
+    BulkInsert(c, "big", 60000, token, ownTransaction: true);
+    List<FileObservation>? seen = null;
+    WithTempDir(dir, () =>
+    {
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT body FROM big ORDER BY body";
+        using var rd = cmd.ExecuteReader();
+        Expect(rd.Read(), "no rows returned");
+        seen = ScanTree(dir, token);
+    });
+    Expect(!seen!.Any(f => f.HasToken), "plaintext token found in temp files: " + Describe(seen));
+    return "observed mid-query: " + Describe(seen);
+});
+
+Test("S-09c", "Rollback journal and database file mid-transaction (cache spill): no plaintext", () =>
+{
+    string token = "S09C-PLAINTEXT-MARK";
+    string dbPath = Path.Combine(workDir, "s09c.db");
+    string journalPath = dbPath + "-journal";
+    using var c = OpenGuarded(dbPath, RandomKey(), createNew: true);
+    Exec(c, "PRAGMA journal_mode = DELETE");
+    Exec(c, "PRAGMA cache_size = -64");
+    Exec(c, "CREATE TABLE j(id INTEGER PRIMARY KEY, body TEXT)");
+    Exec(c, "BEGIN");
+    BulkInsert(c, "j", 20000, token, ownTransaction: false);
+    if (!File.Exists(journalPath) || new FileInfo(journalPath).Length == 0)
+    {
+        throw new InconclusiveException("no rollback journal observed mid-transaction");
+    }
+    var observed = new List<FileObservation> { Observe(journalPath, token), Observe(dbPath, token) };
+    Exec(c, "ROLLBACK");
+    Expect(!observed.Any(f => f.HasToken), "plaintext in: " + Describe(observed));
+    return "mid-transaction: " + Describe(observed) + "; rolled back";
+});
+
+Test("S-09d", "WAL and SHM during uncheckpointed writes: no plaintext", () =>
+{
+    string token = "S09D-PLAINTEXT-MARK";
+    string dbPath = Path.Combine(workDir, "s09d.db");
+    using var c = OpenGuarded(dbPath, RandomKey(), createNew: true);
+    Exec(c, "PRAGMA journal_mode = WAL");
+    Exec(c, "PRAGMA wal_autocheckpoint = 0");
+    Exec(c, "CREATE TABLE w(id INTEGER PRIMARY KEY, body TEXT)");
+    BulkInsert(c, "w", 5000, token, ownTransaction: true);
+    string wal = dbPath + "-wal";
+    if (!File.Exists(wal) || new FileInfo(wal).Length == 0)
+    {
+        throw new InconclusiveException("no WAL observed");
+    }
+    var observed = new List<FileObservation> { Observe(wal, token), Observe(dbPath + "-shm", token), Observe(dbPath, token) };
+    Expect(!observed.Any(f => f.HasToken), "plaintext in: " + Describe(observed));
+    return "uncheckpointed: " + Describe(observed);
+});
+
+Test("S-09e", "Online backup: files in the backup directory after the operation contain no plaintext (post-operation only)", () =>
+{
+    string token = "S09E-PLAINTEXT-MARK";
+    string dir = Path.Combine(workDir, "s09e");
+    Directory.CreateDirectory(dir);
+    string key = RandomKey();
+    string srcPath = Path.Combine(dir, "src.db");
+    string dstPath = Path.Combine(dir, "dst.db");
+    using (var src = OpenGuarded(srcPath, key, createNew: true))
+    {
+        Exec(src, "CREATE TABLE t(body TEXT)");
+        BulkInsert(src, "t", 5000, token, ownTransaction: true);
+    }
+    using (var src = OpenGuarded(srcPath, key, createNew: false))
+    using (var dst = OpenGuarded(dstPath, key, createNew: true))
+    {
+        src.BackupDatabase(dst);
+    }
+    var files = ScanTree(dir, token);
+    Expect(!files.Any(f => f.HasToken), "plaintext in backup directory: " + Describe(files));
+    return "post-operation files: " + Describe(files) + ". Mid-backup state was NOT observed.";
+});
+
+Test("S-09f", "Concurrent sorts on two keyed connections: temp files observed during overlap contain no plaintext", () =>
+{
+    string token = "S09F-PLAINTEXT-MARK";
+    string dir = Path.Combine(tmpRoot, "f");
+    string pathA = Path.Combine(workDir, "s09f-a.db");
+    string pathB = Path.Combine(workDir, "s09f-b.db");
+    string keyA = RandomKey();
+    string keyB = RandomKey();
+    using (var ca = OpenGuarded(pathA, keyA, createNew: true))
+    {
+        Exec(ca, "CREATE TABLE big(id INTEGER PRIMARY KEY, body TEXT)");
+        BulkInsert(ca, "big", 40000, token, ownTransaction: true);
+    }
+    using (var cb = OpenGuarded(pathB, keyB, createNew: true))
+    {
+        Exec(cb, "CREATE TABLE big(id INTEGER PRIMARY KEY, body TEXT)");
+        BulkInsert(cb, "big", 40000, token, ownTransaction: true);
+    }
+    var seen = new List<FileObservation>();
+    var seenLock = new object();
+    WithTempDir(dir, () =>
+    {
+        var t1 = Task.Run(() => SortAll(pathA, keyA));
+        var t2 = Task.Run(() => SortAll(pathB, keyB));
+        while (!(t1.IsCompleted && t2.IsCompleted))
+        {
+            var snap = ScanTree(dir, token);
+            lock (seenLock) seen.AddRange(snap);
+            Thread.Sleep(10);
+        }
+        Task.WaitAll(t1, t2);
+    });
+    var unique = seen.GroupBy(f => f.Path, StringComparer.Ordinal)
+        .Select(g => new FileObservation(g.Key, g.Max(x => x.Size), g.Any(x => x.HasToken)))
+        .ToList();
+    if (unique.Count == 0) throw new InconclusiveException("no temp files observed during overlap");
+    Expect(!unique.Any(f => f.HasToken), "plaintext token in temp files: " + Describe(unique));
+    return $"overlapping sorts; {unique.Count} distinct temp files observed: " + Describe(unique);
+});
+
+// ---- R: power-loss and recovery. Child is a separate process (ctypes), killed with TerminateProcess. ----
+string rDb = Path.Combine(workDir, "r-crash.db");
+string rKey = RandomKey();
+string rProgress = Path.Combine(workDir, "r-progress.txt");
+string childScript = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(fixture))!, "crash_child.py");
+string rBackup = Path.Combine(workDir, "r-backup.db");
+string rRestored = Path.Combine(workDir, "r-restored.db");
+long rRowsAfterFirstCycle = 0;
+long rBackupRows = -1;
+
+Test("R-01", "Kill mid-transaction (uncommitted batch open): recovery keeps exactly the committed rows; wrong key does not modify files", () =>
+{
+    long batches = RunCrashCycle(python, childScript, dllPath, rDb, rKey, rProgress, 40,
+        text => text.Contains("OPEN_TXN", StringComparison.Ordinal));
+    rRowsAfterFirstCycle = batches * 50;
+    long walBefore = File.Exists(rDb + "-wal") ? new FileInfo(rDb + "-wal").Length : -1;
+    string dbHashBefore = Sha256File(rDb);
+    string walHashBefore = File.Exists(rDb + "-wal") ? Sha256File(rDb + "-wal") : "none";
+    ExpectGuardedFailure(() => OpenGuarded(rDb, RandomKey(), createNew: false));
+    Expect(Sha256File(rDb) == dbHashBefore, "wrong-key attempt modified the database file");
+    string walHashAfter = File.Exists(rDb + "-wal") ? Sha256File(rDb + "-wal") : "none";
+    Expect(walHashAfter == walHashBefore, "wrong-key attempt modified the WAL file");
+    using var c = OpenGuarded(rDb, rKey, createNew: false);
+    Expect(Scalar(c, "PRAGMA integrity_check") == "ok", "integrity_check not ok after recovery");
+    long n = CountRows(c);
+    Expect(n == rRowsAfterFirstCycle, $"rows {n} != committed {rRowsAfterFirstCycle}");
+    return $"WAL before recovery {walBefore} B; wrong key refused, db and wal sha256 unchanged; integrity ok; rows {n} = {batches} committed batches; open batch absent";
+});
+
+Test("R-02", "Kill during the commit loop (timing unknown): rows are whole batches within one batch of the last reported commit", () =>
+{
+    string db2 = Path.Combine(workDir, "r-crash-loop.db");
+    string key2 = RandomKey();
+    string prog2 = Path.Combine(workDir, "r-progress-loop.txt");
+    long reported = RunCrashCycle(python, childScript, dllPath, db2, key2, prog2, 100000,
+        text => CountCommitLines(text) >= 5);
+    using var c = OpenGuarded(db2, key2, createNew: false);
+    Expect(Scalar(c, "PRAGMA integrity_check") == "ok", "integrity_check not ok after recovery");
+    long n = CountRows(c);
+    Expect(n % 50 == 0, $"rows {n} is not a whole number of batches");
+    Expect(n >= 50 * reported && n <= 50 * (reported + 1), $"rows {n} outside [{50 * reported}, {50 * (reported + 1)}] for reported {reported}");
+    return $"killed with {reported} batches reported; recovered rows {n} (= {n / 50} whole batches); integrity ok";
+});
+
+Test("R-03", "Backup after recovery is consistent (integrity ok, row count equal)", () =>
+{
+    using (var src = OpenGuarded(rDb, rKey, createNew: false))
+    using (var dst = OpenGuarded(rBackup, rKey, createNew: true))
+    {
+        src.BackupDatabase(dst);
+    }
+    using var v = OpenGuarded(rBackup, rKey, createNew: false);
+    Expect(Scalar(v, "PRAGMA integrity_check") == "ok", "backup integrity_check not ok");
+    rBackupRows = CountRows(v);
+    Expect(rBackupRows == rRowsAfterFirstCycle, $"backup rows {rBackupRows} != {rRowsAfterFirstCycle}");
+    return $"backup integrity ok; rows {rBackupRows} equal to source";
+});
+
+Test("R-04", "Restore: a copy of the backup opens with the key, integrity ok, row count equal", () =>
+{
+    Expect(rBackupRows >= 0, "R-03 did not produce a backup");
+    File.Copy(rBackup, rRestored, overwrite: true);
+    using var r = OpenGuarded(rRestored, rKey, createNew: false);
+    Expect(Scalar(r, "PRAGMA integrity_check") == "ok", "restored integrity_check not ok");
+    long n = CountRows(r);
+    Expect(n == rBackupRows, $"restored rows {n} != backup rows {rBackupRows}");
+    return $"restored integrity ok; rows {n}";
+});
+
+Test("R-05", "Second crash cycle on the recovered database resumes with exact counts", () =>
+{
+    long before;
+    using (var pre = OpenGuarded(rDb, rKey, createNew: false)) before = CountRows(pre);
+    long batches = RunCrashCycle(python, childScript, dllPath, rDb, rKey, rProgress, 20,
+        text => text.Contains("OPEN_TXN", StringComparison.Ordinal));
+    using var c = OpenGuarded(rDb, rKey, createNew: false);
+    Expect(Scalar(c, "PRAGMA integrity_check") == "ok", "integrity_check not ok after second recovery");
+    long n = CountRows(c);
+    Expect(n == before + batches * 50, $"rows {n} != {before} + {batches * 50}");
+    return $"before {before}; second cycle {batches} batches; after recovery {n}; open batch absent";
+});
+
+Test("R-06", "Rollback: an aborted transaction leaves the committed state unchanged", () =>
+{
+    using var c = OpenGuarded(rDb, rKey, createNew: false);
+    long before = CountRows(c);
+    Exec(c, "BEGIN");
+    Exec(c, "INSERT INTO log(body) VALUES ('rollback-probe')");
+    Exec(c, "ROLLBACK");
+    long after = CountRows(c);
+    Expect(after == before, $"rows changed by rollback: {before} -> {after}");
+    return $"rows {before} unchanged after rollback";
+});
+
 // ---- Output ----------------------------------------------------------------------------------
 int failures = results.Count(r => r.Status == "FAIL");
 int partials = results.Count(r => r.Partial);
@@ -325,7 +683,7 @@ sb.AppendLine();
 sb.AppendLine("NON-PRODUCTION. Synthetic data only. Evidence only for the CI run that produced this file.");
 sb.AppendLine();
 sb.AppendLine($"- DLL: `{dllPath}`");
-sb.AppendLine($"- Passed: {results.Count(r => r.Status == "PASS")} / {results.Count}; failed: {failures}; partial: {partials}");
+sb.AppendLine($"- Passed: {results.Count(r => r.Status == "PASS")} / {results.Count}; failed: {failures}; inconclusive: {results.Count(r => r.Status == "INCONCLUSIVE")}; partial: {partials}");
 sb.AppendLine();
 sb.AppendLine("| ID | Test | Status | Detail |");
 sb.AppendLine("|---|---|---|---|");
@@ -349,6 +707,10 @@ void Test(string id, string name, Func<string> body, bool partial = false)
     {
         string detail = body();
         results.Add(new Result(id, name, "PASS", detail, partial));
+    }
+    catch (InconclusiveException ex)
+    {
+        results.Add(new Result(id, name, "INCONCLUSIVE", ex.Message, partial));
     }
     catch (Exception ex)
     {
@@ -499,6 +861,218 @@ static string JsonStr(string value)
         }
     }
     return sb.Append('"').ToString();
+}
+
+// ---- Controlled keyed-open wrapper (S-05c replacement evaluation) ----
+// Policy checks run before any file is touched. The key is applied before any statement that touches
+// data, and a verifying read runs before the connection is returned. No unkeyed connection is returned.
+// Pooling is disabled. Failures are re-thrown without the inner SqliteException, because its text can
+// contain the SQL statement and the statement contains the key.
+static SqliteConnection OpenGuarded(string path, string key, bool createNew)
+{
+    if (string.IsNullOrEmpty(key)) throw new GuardedOpenException(-1, "guarded open refused: empty key");
+    bool exists = File.Exists(path);
+    if (createNew && exists) throw new GuardedOpenException(-1, "guarded open refused: createNew over an existing file");
+    if (!createNew && !exists) throw new GuardedOpenException(-1, "guarded open refused: database does not exist and createNew is false");
+
+    var csb = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false };
+    var conn = new SqliteConnection(csb.ToString());
+    try
+    {
+        conn.Open();
+        using (var keyCmd = conn.CreateCommand())
+        {
+            keyCmd.CommandText = "PRAGMA key = " + SqlQuote(key);
+            keyCmd.ExecuteNonQuery();
+        }
+        using (var verify = conn.CreateCommand())
+        {
+            verify.CommandText = "SELECT count(*) FROM sqlite_master";
+            verify.ExecuteScalar();
+        }
+        return conn;
+    }
+    catch (SqliteException ex)
+    {
+        conn.Dispose();
+        throw new GuardedOpenException(ex.SqliteErrorCode, $"guarded open failed (sqlite error {ex.SqliteErrorCode})");
+    }
+    catch
+    {
+        conn.Dispose();
+        throw;
+    }
+}
+
+static string SqlQuote(string value) => "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
+
+static GuardedOpenException ExpectGuardedFailure(Func<SqliteConnection> open)
+{
+    try
+    {
+        using var c = open();
+    }
+    catch (GuardedOpenException ex)
+    {
+        return ex;
+    }
+    throw new SpikeAssertionException("guarded open unexpectedly succeeded");
+}
+
+static bool AnySidecarExists(string p) =>
+    File.Exists(p) || File.Exists(p + "-wal") || File.Exists(p + "-shm") || File.Exists(p + "-journal");
+
+static byte[] ReadHead(string path, int n)
+{
+    using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+    var buf = new byte[n];
+    int read = fs.Read(buf, 0, n);
+    return buf[..read];
+}
+
+static long CountRows(SqliteConnection c) => Convert.ToInt64(Scalar(c, "SELECT count(*) FROM log"), CultureInfo.InvariantCulture);
+
+static void BulkInsert(SqliteConnection c, string table, int rows, string token, bool ownTransaction)
+{
+    if (ownTransaction) Exec(c, "BEGIN");
+    using var cmd = c.CreateCommand();
+    cmd.CommandText = $"INSERT INTO {table}(body) VALUES (@b)";
+    cmd.Parameters.AddWithValue("@b", string.Empty);
+    for (int i = 0; i < rows; i++)
+    {
+        cmd.Parameters["@b"].Value = token + "-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(24)) + "-" + i.ToString(CultureInfo.InvariantCulture);
+        cmd.ExecuteNonQuery();
+    }
+    if (ownTransaction) Exec(c, "COMMIT");
+}
+
+static void SortAll(string path, string key)
+{
+    using var c = OpenGuarded(path, key, createNew: false);
+    Exec(c, "PRAGMA temp_store = FILE");
+    Exec(c, "PRAGMA cache_size = -64");
+    using var cmd = c.CreateCommand();
+    cmd.CommandText = "SELECT body FROM big ORDER BY body";
+    using var rd = cmd.ExecuteReader();
+    while (rd.Read())
+    {
+    }
+}
+
+static void WithTempDir(string dir, Action body)
+{
+    Directory.CreateDirectory(dir);
+    string? oldTmp = Environment.GetEnvironmentVariable("TMP");
+    string? oldTemp = Environment.GetEnvironmentVariable("TEMP");
+    Environment.SetEnvironmentVariable("TMP", dir);
+    Environment.SetEnvironmentVariable("TEMP", dir);
+    try
+    {
+        body();
+    }
+    finally
+    {
+        Environment.SetEnvironmentVariable("TMP", oldTmp);
+        Environment.SetEnvironmentVariable("TEMP", oldTemp);
+    }
+}
+
+static List<FileObservation> ScanTree(string dir, string token)
+{
+    var list = new List<FileObservation>();
+    if (!Directory.Exists(dir)) return list;
+    foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+    {
+        try
+        {
+            list.Add(new FileObservation(Path.GetRelativePath(dir, f), new FileInfo(f).Length, FileContains(f, token)));
+        }
+        catch (IOException)
+        {
+            // File removed between listing and read (normal for SQLite temp files). Recorded, not counted as scanned.
+            list.Add(new FileObservation(Path.GetRelativePath(dir, f) + " [unreadable]", -1, false));
+        }
+        catch (UnauthorizedAccessException)
+        {
+            list.Add(new FileObservation(Path.GetRelativePath(dir, f) + " [unreadable]", -1, false));
+        }
+    }
+    return list;
+}
+
+static FileObservation Observe(string path, string token)
+{
+    if (!File.Exists(path)) return new FileObservation(Path.GetFileName(path) + " [absent]", 0, false);
+    return new FileObservation(Path.GetFileName(path), new FileInfo(path).Length, FileContains(path, token));
+}
+
+static string Describe(List<FileObservation> files) =>
+    files.Count == 0
+        ? "0 files"
+        : $"{files.Count} files: " + string.Join("; ", files.Select(f => $"{f.Path} ({f.Size} B, token={(f.HasToken ? "YES" : "no")})"));
+
+static string ReadTextShared(string path)
+{
+    using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+    using var sr = new StreamReader(fs);
+    return sr.ReadToEnd();
+}
+
+static int CountCommitLines(string text) => text.Split('\n').Count(l => l.TrimStart().StartsWith("COMMIT ", StringComparison.Ordinal));
+
+static long BatchesReported(string text)
+{
+    long last = 0;
+    foreach (var line in text.Split('\n'))
+    {
+        var t = line.Trim();
+        if (t.StartsWith("COMMIT ", StringComparison.Ordinal)
+            && long.TryParse(t[7..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var k))
+        {
+            last = k;
+        }
+    }
+    return last;
+}
+
+// Starts the crash child, waits until ready(progress) is true, then kills the process tree (TerminateProcess).
+// The key is passed in the environment, never on the command line. Returns batches reported before the kill.
+static long RunCrashCycle(string python, string script, string dll, string db, string key, string progress, int batches, Func<string, bool> ready)
+{
+    if (File.Exists(progress)) File.Delete(progress);
+    var psi = new ProcessStartInfo(python) { UseShellExecute = false };
+    psi.ArgumentList.Add(script);
+    psi.ArgumentList.Add(dll);
+    psi.ArgumentList.Add(db);
+    psi.ArgumentList.Add(progress);
+    psi.ArgumentList.Add(batches.ToString(CultureInfo.InvariantCulture));
+    psi.Environment["SPIKE_KEY"] = key;
+    using var p = Process.Start(psi) ?? throw new SpikeAssertionException("could not start crash child");
+    var deadline = DateTime.UtcNow.AddSeconds(150);
+    while (true)
+    {
+        string text = File.Exists(progress) ? ReadTextShared(progress) : string.Empty;
+        if (ready(text)) break;
+        if (p.HasExited) throw new SpikeAssertionException($"crash child exited early with code {p.ExitCode}");
+        if (DateTime.UtcNow > deadline)
+        {
+            p.Kill(entireProcessTree: true);
+            throw new SpikeAssertionException("timeout waiting for the kill point");
+        }
+        Thread.Sleep(20);
+    }
+    p.Kill(entireProcessTree: true);
+    p.WaitForExit();
+    return BatchesReported(ReadTextShared(progress));
+}
+
+internal sealed record FileObservation(string Path, long Size, bool HasToken);
+
+internal sealed class InconclusiveException(string message) : Exception(message);
+
+internal sealed class GuardedOpenException(int sqliteCode, string message) : Exception(message)
+{
+    public int SqliteCode { get; } = sqliteCode;
 }
 
 internal sealed record Result(string Id, string Name, string Status, string Detail, bool Partial);

@@ -75,3 +75,23 @@ function Get-Dependents {
     }
     return , $deps
 }
+
+function Get-ToolchainInfo {
+    # Records every toolchain input that can change the output bytes. Native tools are called through
+    # cmd so that their banners (which go to stderr) do not fail the step.
+    $clBanner = (cmd.exe /d /c "cl.exe 2>&1" | Select-Object -First 1)
+    $linkBanner = (cmd.exe /d /c "link.exe 2>&1" | Select-Object -First 1)
+    $cmakeLine = (cmake --version | Select-Object -First 1)
+    $perlLine = try { perl -v | Select-String 'This is perl' | Select-Object -First 1 } catch { '' }
+    return [ordered]@{
+        cl                 = ([string]$clBanner).Trim()
+        link               = ([string]$linkBanner).Trim()
+        cmake              = ([string]$cmakeLine).Trim()
+        perl               = ([string]$perlLine).Trim()
+        vc_tools_version   = $env:VCToolsVersion
+        windows_sdk_version = $env:WindowsSDKVersion
+        vs_install_dir     = $env:VSINSTALLDIR
+        os                 = [Environment]::OSVersion.VersionString
+        source_date_epoch  = $env:SOURCE_DATE_EPOCH
+    }
+}

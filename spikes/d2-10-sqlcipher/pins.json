@@ -4,18 +4,28 @@
     "url": "https://github.com/sqlcipher/sqlcipher.git",
     "tag": "v4.20.0",
     "commit": "355d4db92d3404e71faa8088d071a71d767807f4",
-    "licence_files": [ "LICENSE.md", "SQLITE_LICENSE.md" ]
+    "licence_files": [
+      "LICENSE.md",
+      "SQLITE_LICENSE.md"
+    ],
+    "source_date_epoch": "1700000000"
   },
   "openssl": {
     "url": "https://github.com/openssl/openssl.git",
     "tag": "openssl-3.5.9",
     "commit": "45e844fa2a14ec92d146bd8f5778ac130b6625fb",
-    "licence_files": [ "LICENSE.txt" ]
+    "licence_files": [
+      "LICENSE.txt"
+    ],
+    "source_date_epoch": "1700000000"
   },
   "sqlite3mc": {
     "url": "https://github.com/utelle/SQLite3MultipleCiphers.git",
     "tag": "v2.7.1",
     "commit": "1bc3b686f5306cd110d364b253a30c3b0bf80b32",
-    "licence_files": [ "LICENSE" ]
+    "licence_files": [
+      "LICENSE"
+    ],
+    "source_date_epoch": "1700000000"
   }
 }

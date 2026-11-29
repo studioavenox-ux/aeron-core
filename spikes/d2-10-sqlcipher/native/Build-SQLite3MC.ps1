@@ -14,7 +14,10 @@ $src = Get-PinnedSource -Url $pin.url -Commit $pin.commit -Dest (Join-Path $Work
 $head = (git -C $src rev-parse HEAD).Trim()
 
 $build = Join-Path $WorkDir 'sqlite3mc-build'
-cmake -S $src -B $build -A x64 -DSQLITE3MC_BUILD_SHELL=OFF -DSQLITE3MC_STATIC=OFF -DCMAKE_BUILD_TYPE=Release
+if (Test-Path -LiteralPath $build) { Remove-Item -LiteralPath $build -Recurse -Force }
+$env:SOURCE_DATE_EPOCH = $pin.source_date_epoch
+# /Brepro: deterministic PE timestamp and debug directory. No timestamps from the build clock.
+cmake -S $src -B $build -A x64 -DSQLITE3MC_BUILD_SHELL=OFF -DSQLITE3MC_STATIC=OFF -DCMAKE_BUILD_TYPE=Release "-DCMAKE_C_FLAGS=/Brepro" "-DCMAKE_SHARED_LINKER_FLAGS=/Brepro"
 if ($LASTEXITCODE -ne 0) { throw 'cmake configure failed (SQLite3MC).' }
 cmake --build $build --config Release --target sqlite3mc
 if ($LASTEXITCODE -ne 0) { throw 'cmake build failed (SQLite3MC).' }
@@ -37,7 +40,7 @@ $manifest = [ordered]@{
     source         = [ordered]@{ url = $pin.url; tag = $pin.tag; commit = $head }
     build_system   = 'CMake (upstream CMakeLists.txt), Visual Studio generator, x64, Release'
     crypto_backend = 'built into SQLite3MC (no external crypto library); default cipher per upstream CMake CODEC_TYPE'
-    toolchain      = [ordered]@{ cmake = ((cmake --version | Select-Object -First 1) -as [string]); cl = ((cl.exe 2>&1 | Select-Object -First 1) -as [string]) }
+    toolchain      = Get-ToolchainInfo
     exports_checked = $required
     dependents     = (Get-Dependents $dll)
     licences       = $licences

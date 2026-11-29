@@ -17,6 +17,8 @@ $perl = Get-Command perl.exe -ErrorAction Stop
 Write-Host "perl: $($perl.Source)"
 
 # 1. OpenSSL, static, from pinned source. No-asm avoids a NASM dependency.
+# Fixed build date: OpenSSL embeds a built-on date. SOURCE_DATE_EPOCH pins it.
+$env:SOURCE_DATE_EPOCH = $sqc.source_date_epoch
 $sslSrc = Get-PinnedSource -Url $ssl.url -Commit $ssl.commit -Dest (Join-Path $WorkDir 'openssl')
 $sslHead = (git -C $sslSrc rev-parse HEAD).Trim()
 Push-Location $sslSrc
@@ -44,13 +46,13 @@ try {
     $defines = @(
         '/DSQLITE_HAS_CODEC=1', '/DSQLCIPHER_CRYPTO_OPENSSL=1', '/DSQLITE_TEMP_STORE=2',
         '/DSQLITE_EXTRA_INIT=sqlcipher_extra_init', '/DSQLITE_EXTRA_SHUTDOWN=sqlcipher_extra_shutdown',
-        '/DSQLITE_ENABLE_FTS5=1', '/DSQLITE_THREADSAFE=1', '/DSQLITE_API=__declspec(dllexport)'
+        '/DSQLITE_ENABLE_FTS5=1', '/DSQLITE_THREADSAFE=1', '/DSQLITE_API=__declspec(dllexport)', '/Brepro'
     )
     $dllTmp = Join-Path $WorkDir 'sqlcipher-out\e_sqlite3.dll'
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dllTmp) | Out-Null
     $objDir = Split-Path -Parent $dllTmp
     cl.exe /nologo /LD /O2 /MD /W3 $defines "/I$sslInclude" 'sqlite3.c' "/Fe$dllTmp" "/Fo$objDir\sqlite3.obj" `
-        /link $libcrypto ws2_32.lib crypt32.lib advapi32.lib user32.lib
+        /link /Brepro $libcrypto ws2_32.lib crypt32.lib advapi32.lib user32.lib
     if ($LASTEXITCODE -ne 0) { throw 'cl.exe link of SQLCipher DLL failed.' }
 } finally { Pop-Location }
 
@@ -80,7 +82,7 @@ $manifest = [ordered]@{
     exports_checked = $required
     dependents      = $dependents
     licences        = $licences
-    toolchain       = [ordered]@{ perl = ((perl.exe -v | Select-String 'This is perl' | Select-Object -First 1) -as [string]).Trim(); cl = ((cl.exe 2>&1 | Select-Object -First 1) -as [string]) }
+    toolchain       = Get-ToolchainInfo
 }
 $manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $OutDir 'manifest.json') -Encoding utf8
 Write-Host "SQLCipher built: $dll sha256=$($manifest.dll_sha256) sqlcipher=$sqcHead openssl=$sslHead"
