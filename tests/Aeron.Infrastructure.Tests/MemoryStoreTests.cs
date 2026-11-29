@@ -14,6 +14,12 @@ public sealed class MemoryStoreTests : IDisposable
 
     private string DbPath => Path.Combine(_root, "aeron_memory.db");
 
+    public MemoryStoreTests()
+    {
+        // The store opens the database file but does not create parent directories.
+        Directory.CreateDirectory(_root);
+    }
+
     public void Dispose()
     {
         try
