@@ -19,7 +19,6 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using SQLitePCL;
 
@@ -335,8 +334,9 @@ foreach (var r in results)
     sb.AppendLine($"| {r.Id} | {r.Name} | {status} | {r.Detail.Replace("|", "\\|").Replace("\r", " ").Replace("\n", " ")} |");
 }
 File.WriteAllText(summaryPath, sb.ToString());
-File.WriteAllText(Path.Combine(outDir, "results.json"),
-    JsonSerializer.Serialize(results, new JsonSerializerOptions { WriteIndented = true }));
+// Hand-written JSON: reflection-based JsonSerializer.Serialize<T> trips the trim/AOT analyzers,
+// which this repo treats as errors. The spike needs neither trimming nor AOT.
+File.WriteAllText(Path.Combine(outDir, "results.json"), ResultsToJson(results));
 Console.WriteLine(sb.ToString());
 return failures == 0 ? 0 : 1;
 
@@ -458,6 +458,46 @@ static List<string> LoadedE_sqlite3Modules()
         .Where(m => string.Equals(Path.GetFileName(m.FileName), "e_sqlite3.dll", StringComparison.OrdinalIgnoreCase))
         .Select(m => m.FileName)
         .ToList();
+}
+
+static string ResultsToJson(List<Result> items)
+{
+    var sb = new StringBuilder();
+    sb.Append("[\n");
+    for (int i = 0; i < items.Count; i++)
+    {
+        var r = items[i];
+        sb.Append("  {\"Id\": ").Append(JsonStr(r.Id))
+          .Append(", \"Name\": ").Append(JsonStr(r.Name))
+          .Append(", \"Status\": ").Append(JsonStr(r.Status))
+          .Append(", \"Detail\": ").Append(JsonStr(r.Detail))
+          .Append(", \"Partial\": ").Append(r.Partial ? "true" : "false")
+          .Append('}');
+        sb.Append(i + 1 < items.Count ? ",\n" : "\n");
+    }
+    sb.Append("]\n");
+    return sb.ToString();
+}
+
+static string JsonStr(string value)
+{
+    var sb = new StringBuilder(value.Length + 2).Append('"');
+    foreach (char ch in value)
+    {
+        switch (ch)
+        {
+            case '"': sb.Append("\\\""); break;
+            case '\\': sb.Append("\\\\"); break;
+            case '\n': sb.Append("\\n"); break;
+            case '\r': sb.Append("\\r"); break;
+            case '\t': sb.Append("\\t"); break;
+            default:
+                if (ch < 0x20) sb.Append("\\u").Append(((int)ch).ToString("x4", CultureInfo.InvariantCulture));
+                else sb.Append(ch);
+                break;
+        }
+    }
+    return sb.Append('"').ToString();
 }
 
 internal sealed record Result(string Id, string Name, string Status, string Detail, bool Partial);
