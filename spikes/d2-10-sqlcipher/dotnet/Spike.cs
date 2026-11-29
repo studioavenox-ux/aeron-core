@@ -821,7 +821,8 @@ static string RandomKey() => Convert.ToHexString(RandomNumberGenerator.GetBytes(
 
 static string Sha256File(string path)
 {
-    using var fs = File.OpenRead(path);
+    // Share read/write/delete: a hash taken while SQLite holds the file must not fail on a sharing violation.
+    using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
     return Convert.ToHexString(SHA256.HashData(fs)).ToLowerInvariant();
 }
 
