@@ -675,6 +675,44 @@ Test("R-06", "Rollback: an aborted transaction leaves the committed state unchan
     return $"rows {before} unchanged after rollback";
 });
 
+Test("R-07", "Wrong-key stage diagnosis: which step changes the database or WAL bytes (raw connection, no wrapper)", () =>
+{
+    string db7 = Path.Combine(workDir, "r-stage.db");
+    string walPath = db7 + "-wal";
+    string key7 = RandomKey();
+    string wrong7 = RandomKey();
+    RunCrashCycle(python, childScript, dllPath, db7, key7, Path.Combine(workDir, "r-stage-progress.txt"), 10,
+        t => t.Contains("OPEN_TXN", StringComparison.Ordinal));
+    string snapshot = Path.Combine(workDir, "r-stage-before.bin");
+    File.Copy(db7, snapshot, overwrite: true);
+    string Fp() => $"db={FileHashOrNone(db7)} wal={FileHashOrNone(walPath)}";
+    string initial = Fp();
+    var steps = new List<(string Stage, string Fingerprint)>();
+    using (var raw = Open(db7))
+    {
+        steps.Add(("after open (no key)", Fp()));
+        Exec(raw, "PRAGMA key = " + SqlQuote(wrong7));
+        steps.Add(("after wrong PRAGMA key", Fp()));
+        try
+        {
+            Scalar(raw, "SELECT count(*) FROM log");
+            steps.Add(("read unexpectedly succeeded", Fp()));
+        }
+        catch (SqliteException ex)
+        {
+            steps.Add(($"after failed read (sqlite {ex.SqliteErrorCode}), connection still open", Fp()));
+        }
+    }
+    steps.Add(("after dispose", Fp()));
+    var firstChange = steps.FirstOrDefault(st => st.Fingerprint != initial);
+    string trace = string.Join(" | ", steps.Select(st => st.Stage + ": " + (st.Fingerprint == initial ? "unchanged" : "CHANGED")));
+    if (firstChange.Stage is not null)
+    {
+        throw new SpikeAssertionException($"first change at '{firstChange.Stage}'; {ByteDiff(snapshot, db7)}; trace: {trace}");
+    }
+    return "no change at any step: " + trace;
+});
+
 // ---- Output ----------------------------------------------------------------------------------
 int failures = results.Count(r => r.Status == "FAIL");
 int partials = results.Count(r => r.Partial);
@@ -1066,6 +1104,26 @@ static long RunCrashCycle(string python, string script, string dll, string db, s
     p.Kill(entireProcessTree: true);
     p.WaitForExit();
     return BatchesReported(ReadTextShared(progress));
+}
+
+static string FileHashOrNone(string p) => File.Exists(p) ? Sha256File(p) : "none";
+
+static string ByteDiff(string a, string b)
+{
+    byte[] x = File.ReadAllBytes(a);
+    byte[] y = File.ReadAllBytes(b);
+    int n = Math.Min(x.Length, y.Length);
+    int diffs = 0;
+    int first = -1;
+    for (int i = 0; i < n; i++)
+    {
+        if (x[i] != y[i])
+        {
+            diffs++;
+            if (first < 0) first = i;
+        }
+    }
+    return $"sizes {x.Length} vs {y.Length}; differing bytes in common range {diffs}; first differing offset {first}";
 }
 
 internal sealed record FileObservation(string Path, long Size, bool HasToken);
