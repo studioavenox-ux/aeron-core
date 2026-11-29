@@ -93,10 +93,13 @@ jobs:
           $out = "$env:RUNNER_TEMP/d2-10-results/$c"
           $log = Join-Path $out 'dotnet-run.log'
           if (Test-Path -LiteralPath $log) {
-            foreach ($line in (Get-Content -LiteralPath $log)) {
-              if ($line -match 'error (CS|NU|MSB)\d+|Unhandled exception|Exception:') {
-                Write-Host ("::error title=S0 {0} compile/runtime::{1}" -f $c, (Escape-Annotation $line.Substring(0, [Math]::Min(900, $line.Length))))
-              }
+            # Emit the whole tail, not a filtered subset: unfiltered output is the only way to see
+            # an unexpected failure mode.
+            $lines = @(Get-Content -LiteralPath $log)
+            Write-Host "::notice title=S0 $c log::dotnet run log has $($lines.Count) lines; emitting tail"
+            $tail = $lines | Select-Object -Last 80
+            foreach ($line in $tail) {
+              Write-Host ("::warning title=S0 {0} log::{1}" -f $c, (Escape-Annotation $line.Substring(0, [Math]::Min(900, $line.Length))))
             }
           } else {
             Write-Host "::error title=S0 $c::dotnet run produced no log (build step failed before the spike ran)"
