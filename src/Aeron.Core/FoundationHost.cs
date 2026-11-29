@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Aeron.Contracts;
 using Aeron.Infrastructure;
+using Aeron.Infrastructure.Memory;
 using Aeron.Security;
 
 namespace Aeron.Core;
@@ -85,7 +86,8 @@ public sealed class AeronFoundationHost : IAsyncDisposable
         IAppLifecycle lifecycle,
         IFoundationHealthService healthService,
         ISecurityPolicy securityPolicy,
-        SecurityKernelStartupResult securityKernel)
+        SecurityKernelStartupResult securityKernel,
+        MemoryService memory)
     {
         Paths = paths;
         RedactionFilter = redactionFilter;
@@ -96,6 +98,7 @@ public sealed class AeronFoundationHost : IAsyncDisposable
         HealthService = healthService;
         SecurityPolicy = securityPolicy;
         SecurityKernel = securityKernel;
+        Memory = memory;
     }
 
     public IAppPaths Paths { get; }
@@ -120,6 +123,12 @@ public sealed class AeronFoundationHost : IAsyncDisposable
     /// reports whether the kernel verified at startup.
     /// </summary>
     public SecurityKernelStartupResult SecurityKernel { get; }
+
+    /// <summary>
+    /// AERON memory service. Disabled by default (fail-closed, see D2-10). It runs as an isolated optional
+    /// startup step, is not part of the security kernel's trust path, and never throws into the shell.
+    /// </summary>
+    public MemoryService Memory { get; }
 
     public static AeronFoundationHost Create(IAppPaths? customPaths = null, IClock? customClock = null)
     {
@@ -151,6 +160,12 @@ public sealed class AeronFoundationHost : IAsyncDisposable
             logger,
             clock);
 
+        // Memory: constructed here, started as an isolated optional step after Running, and disposed
+        // through a shutdown hook. Disabled by default. Its failures cannot fault the lifecycle or the kernel.
+        var memory = new MemoryService(MemoryOptions.Default, logger, clock);
+        lifecycle.RegisterOptionalStartupStep(nameof(MemoryService), ct => memory.StartAsync(ct));
+        lifecycle.RegisterShutdownHook(ct => memory.DisposeAsync().AsTask());
+
         // M2 security kernel: wired before the lifecycle starts so no operation can run
         // against an unverified audit chain. A broken chain yields an unhealthy kernel that
         // denies everything rather than a fallback path.
@@ -178,7 +193,8 @@ public sealed class AeronFoundationHost : IAsyncDisposable
             // Legacy boundary policy: no trusted identity provider is registered here, so
             // it denies. Production authority flows through SecurityKernel instead.
             new PolicyDecisionEngine(identityProvider: null, grants: null),
-            securityKernel);
+            securityKernel,
+            memory);
     }
 
     public async ValueTask DisposeAsync()
