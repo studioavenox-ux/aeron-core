@@ -82,7 +82,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "S0 spike reported failures (exit $LASTEXITCODE)." }
 
       - name: Report spike results as annotations (always)
-        # Job logs and artifacts are not readable outside GitHub; annotations are. Non-secret output only.
+        # Job logs and artifacts are not readable outside GitHub. Annotations are, but GitHub
+        # truncates a step to about 10 annotations, so the full summary goes in a few large
+        # messages (newlines escaped). Non-secret output only.
         if: always()
         shell: pwsh
         run: |
@@ -91,24 +93,23 @@ jobs:
           }
           $c = '${{ matrix.candidate }}'
           $out = "$env:RUNNER_TEMP/d2-10-results/$c"
-          $log = Join-Path $out 'dotnet-run.log'
-          if (Test-Path -LiteralPath $log) {
-            # Emit the whole tail, not a filtered subset: unfiltered output is the only way to see
-            # an unexpected failure mode.
-            $lines = @(Get-Content -LiteralPath $log)
-            Write-Host "::notice title=S0 $c log::dotnet run log has $($lines.Count) lines; emitting tail"
-            $tail = $lines | Select-Object -Last 80
-            foreach ($line in $tail) {
-              Write-Host ("::warning title=S0 {0} log::{1}" -f $c, (Escape-Annotation $line.Substring(0, [Math]::Min(900, $line.Length))))
+          $summary = Join-Path $out 'summary.md'
+          if (Test-Path -LiteralPath $summary) {
+            $text = Get-Content -LiteralPath $summary -Raw
+            $chunkSize = 3000
+            $parts = [Math]::Ceiling($text.Length / $chunkSize)
+            for ($i = 0; $i -lt $parts; $i++) {
+              $chunk = $text.Substring($i * $chunkSize, [Math]::Min($chunkSize, $text.Length - $i * $chunkSize))
+              Write-Host ("::notice title=S0 {0} summary {1}/{2}::{3}" -f $c, ($i + 1), $parts, (Escape-Annotation $chunk))
             }
           } else {
-            Write-Host "::error title=S0 $c::dotnet run produced no log (build step failed before the spike ran)"
-          }
-          $json = Join-Path $out 'results.json'
-          if (Test-Path -LiteralPath $json) {
-            foreach ($r in (Get-Content -LiteralPath $json -Raw | ConvertFrom-Json)) {
-              $msg = Escape-Annotation ("{0} {1} {2} :: {3}" -f $r.Id, $r.Status, $r.Name, $r.Detail)
-              if ($r.Status -eq 'PASS') { Write-Host "::notice title=S0 $c::$msg" } else { Write-Host "::error title=S0 $c::$msg" }
+            Write-Host "::error title=S0 $c::no summary.md (spike did not finish; see error line below)"
+            $log = Join-Path $out 'dotnet-run.log'
+            if (Test-Path -LiteralPath $log) {
+              $tail = (Get-Content -LiteralPath $log | Select-Object -Last 25) -join "`n"
+              Write-Host ("::error title=S0 {0} log tail::{1}" -f $c, (Escape-Annotation $tail.Substring([Math]::Max(0, $tail.Length - 3000))))
+            } else {
+              Write-Host "::error title=S0 $c::no dotnet-run.log either (spike never started)"
             }
           }
 
