@@ -115,3 +115,163 @@ Items for Owner decision, none approved here:
 ---
 
 *Executed in CI, not passed. Status: open. No claim of success. D2-10 is UNRESOLVED.*
+
+---
+
+# S0.2 addendum (Directive E): evidence from CI only
+
+This section extends the S0 report above. **The S0 sections (1 to 7) are unchanged.** S0 results are still the record of run 46274363108. S0.2 adds test cases and corrects nothing in S0. Every result below comes from GitHub Actions annotations. Job logs and artifacts were not readable from the sandbox, and no Windows, dotnet or pwsh was available locally.
+
+## 8. S0.2 evidence
+
+| Item | Value |
+|---|---|
+| Spike head (latest verified) | `af502d081b3e11e11bff27e156e73831c64447e5` |
+| Spike run (both candidates) | **46287766779** (push). Production CI on the same head: push 46287766734, pull_request 46287771440, both **success** |
+| Earlier S0.2 runs | 46279545020 (`d640c00`, build failed, CS8604); 46281158347 (`80061e0`, first full run); 46282867608, 46284532534, 46286155134 (diagnostic iterations) |
+| Earlier production run on PR #8 head | pull_request 46275298044 on `9ff884f`: **success** |
+| Runner | `windows-latest` (GitHub-hosted) |
+| SQLite (both) | 3.54.1 |
+| SQLCipher | v4.20.0 (community, OpenSSL provider), `e_sqlite3.dll` SHA-256 `bbd7ce555d53a67ce97ba291352cb4df8d6abe18104608f4bac2ae9715b9bbb7` |
+| SQLite3MC | v2.7.1 (default CHACHA20), `e_sqlite3.dll` SHA-256 `99866cd0a5378081b55856a3eef33a3a94b4c1d37328d480df887120a44dec4f` |
+| Test count | 45 cases per candidate (S-09 counts as PASS with a partial note, as in S0) |
+| Test harness changes in S0.2 | Added S-09a to S-09f, W-01 to W-09, R-01 to R-08, and a hash-sharing fix (R-07 harness). Original S-05c is **unchanged** and still fails on both candidates. |
+
+### 8.1 Results per candidate (run 46287766779)
+
+**SQLite3MC: 44 pass, 1 fail, 0 inconclusive, 1 partial**
+
+- FAIL: **S-05c** (`Password=` keyword). Native `e_sqlite3` reports no encryption support. Unchanged from S0.
+- Partial: **S-09** (pragma only). The file-level evidence is S-09a to S-09f below.
+- PASS, temp-file confidentiality: S-09a (1 sorter spill file, 4,678,028 B, token absent), S-09b (no temp files with `temp_store=MEMORY`), S-09c (journal and DB mid-transaction, token absent), S-09d (WAL and SHM during uncheckpointed writes, token absent), S-09e (backup directory after the operation, token absent), S-09f (2 concurrent sort spill files, token absent).
+- PASS, power-loss and recovery (process kill, see 8.4): R-01 to R-06, R-07, R-08.
+- PASS, wrapper: W-01 to W-09 (see 8.2).
+- PASS, keyed storage: S-02 to S-08, B-01 to B-04, D-01, S-03 FTS5 MATCH, S-04a/b cross-read with stock SQLite.
+
+**SQLCipher: 40 pass, 5 fail, 0 inconclusive, 1 partial**
+
+- FAIL: **S-05c** (same as SQLite3MC, unchanged).
+- FAIL: **S-09a**. Sorter spill file `etilqs_*` (4,668,908 B) contains the synthetic plaintext token. Failed in all five CI runs that tested it: 46281158347, 46282867608, 46284532534, 46286155134 and 46287766779.
+- FAIL: **S-09f**. Two concurrent sorts; both spill files (about 3.1 MB each) contain the token.
+- FAIL: **R-01**. The check reports "wrong-key attempt modified the database file". See 8.4 for the cause.
+- FAIL: **R-07**. First byte change is at `dispose`, after the wrong-key read has failed. See 8.4.
+- PASS: S-09b, S-09c, S-09d, S-09e, W-01 to W-09, R-02 to R-06, R-08, and the same keyed and backup tests as SQLite3MC.
+
+Both candidates: reproducibility identical in every CI run that tested it (8.5).
+
+### 8.2 S-05c evaluated through the controlled opening wrapper
+
+The original S-05c test is **kept and still FAILS on both candidates.** It asks whether the `Password=` keyword works through `Microsoft.Data.Sqlite`. That keyword is **unsupported** with this native build, and the failure is correct behaviour for a build without the keyword. It is distinct from successful native encryption.
+
+To evaluate the encryption path without that keyword, the spike added a guarded opening wrapper (`OpenGuarded`) and tests W-01 to W-09:
+
+| Test | Criterion | SQLite3MC | SQLCipher |
+|---|---|---|---|
+| W-01 | Create, write, reopen with the same key, read back | PASS | PASS (run 46281158347; not re-listed in run 46287766779 annotations) |
+| W-02 | Wrong key refused; exception has no key material, no SQL, no inner exception | PASS | PASS |
+| W-03 | Missing database refused when `createNew=false`; no file created | PASS | PASS |
+| W-04 | `createNew` over an existing file refused; bytes unchanged | PASS | PASS |
+| W-05 | New file has no plaintext SQLite header and no plaintext marker | PASS | PASS |
+| W-06 | Raw unkeyed connection cannot read the file | PASS | PASS |
+| W-07 | Alternating right and wrong keys over 5 cycles never grants access or poisons later opens | PASS | PASS |
+| W-08 | Empty key refused before any file is touched | PASS | PASS |
+| W-09 | Managed console output has no key material during a wrong-key attempt | PASS | PASS |
+
+Limits of W-09: it checks **managed** console output only. Native stderr is not captured. SQLCipher writes codec diagnostics such as `hmac check failed` to native stderr (S0 finding 2). That leak is **not** tested by W-09 and remains open for both candidates.
+
+The wrapper is a spike harness, not production code. Production key management (derivation, storage, DPAPI or similar) is **not** designed or tested (see §6 of S0 and the OD list).
+
+### 8.3 S-09: temp-file confidentiality
+
+Acceptance criteria as applied: for every scanned file, the synthetic token must not appear in plaintext, and a positive control (stock SQLite, S-00) must show the scanner finds plaintext.
+
+| Surface | Scanned | SQLite3MC | SQLCipher |
+|---|---|---|---|
+| Temp files, `temp_store=MEMORY` (S-09b) | Files observed mid-query | 0 files (PASS) | 0 files (PASS) |
+| Temp sorter spill, one sort (S-09a) | Files observed mid-query | 1 file, token absent (PASS) | 1 file, **token present** (FAIL) |
+| Temp sorter spill, two concurrent sorts (S-09f) | Files observed during overlap | 2 files, token absent (PASS) | 2 files, **token present** (FAIL) |
+| Rollback journal and DB mid-transaction (S-09c) | `.db-journal`, `.db` | token absent (PASS) | token absent (PASS) |
+| WAL, SHM and DB, uncheckpointed (S-09d) | `.db-wal`, `.db-shm`, `.db` | token absent (PASS) | token absent (PASS) |
+| Online backup destination (S-09e) | Files after operation only | token absent (PASS) | token absent (PASS) |
+
+S-00 (positive control, stock SQLite) finds the token, so the scanner works. The `token=YES` results for SQLCipher are real plaintext in temp files, not a scanner fault.
+
+**Gaps in S-09 (both candidates):**
+- Backup temp state **during** a backup was not observed (S-09e checks only post-operation files).
+- Temp files were observed at the moments the harness chose, not at every moment.
+- SQLite3MC's temp-file encryption is inferred from the scan results. It is not verified from source in this spike.
+
+**Position:** S-09 **does not pass for SQLCipher** in this configuration, because plaintext appears in sorter spill files even with the pragma read-back. SQLCipher's sorter spill is the failing surface. S-09 passes for SQLite3MC on the surfaces listed above, with the gaps stated. Neither result is relaxed.
+
+### 8.4 Power-loss and recovery (process kill; not power loss)
+
+All R-tests kill a separate Python child process (`crash_child.py`, `synchronous=FULL`, WAL) with `TerminateProcess`. The OS page cache is **not** discarded, so these tests cover application-level crash recovery, **not** power-loss durability. A real power-cut test needs a VM or hardware test, which was not run.
+
+| Test | Scenario | SQLite3MC | SQLCipher |
+|---|---|---|---|
+| R-01 | Kill with an uncommitted batch open; recovery keeps exactly the committed rows; wrong key does not modify files | PASS | **FAIL** (see below) |
+| R-02 | Kill during commit loop; rows are whole batches | PASS | PASS |
+| R-03 | Backup after recovery is consistent | PASS | PASS |
+| R-04 | Restore of backup opens with key, integrity ok, row count equal | PASS | PASS |
+| R-05 | Second crash cycle on recovered DB resumes with exact counts | PASS | PASS |
+| R-06 | Rollback leaves committed state unchanged | PASS | PASS |
+| R-07 | Stage diagnosis for wrong-key session (raw connection) | PASS | **FAIL** (see below) |
+| R-08 | Control: the same sequence with the **correct** key | PASS | PASS (records the same dispose change) |
+
+**R-01 and R-07 for SQLCipher, root cause.** The R-07 stage trace fingerprints DB and WAL bytes at each step:
+
+- After open (no key): unchanged.
+- After wrong `PRAGMA key`: unchanged.
+- After failed read (SQLite code 26): unchanged.
+- After **dispose**: **changed** (DB 4,096 B to 20,480 B; first differing byte at offset 16).
+
+The correct-key reopen then returns `integrity_check=ok` and 500 rows, so **no data is lost**. R-08 runs the same sequence with the **correct** key and produces the **same** change at dispose. The change is therefore caused by SQLCipher's checkpoint on connection close, **not by the wrong key**. The wrong-key attempt itself (open, `PRAGMA key`, failed read) does not write.
+
+Status: R-01 still FAILS as written, because its check spans the whole session including dispose. That check is **not** relaxed. On the evidence, the wrong key does not itself cause a write. However, R-01's assertion that the wrong-key session does not modify files is contradicted for SQLCipher at close. It remains an open finding for SQLCipher until an Owner decides whether a checkpoint-on-close write is acceptable for a file that a wrong-key session has touched.
+
+SQLite3MC shows no change at dispose in the same sequence. **The reason for that difference is not established.** It is recorded as an open question.
+
+### 8.5 Reproducibility
+
+Reproducibility means: rebuild each candidate from a clean CMake directory in the **same absolute work path** within one job, and compare the DLL bytes.
+
+| Run | SQLite3MC | SQLCipher |
+|---|---|---|
+| 46279545020 (`d640c00`, build failed) | identical (`99866cd0…`) | **not identical** (`bbd7ce55…` vs `8c335f91…`); work path changed between builds |
+| 46281158347 (`80061e0`) | identical (`99866cd0…`) | identical (`bbd7ce55…`) |
+| 46284532534 (`9fad1f8`) | identical | identical |
+| 46286155134 (`3583d70`) | identical | identical |
+| 46287766779 (`af502d0`) | identical (`99866cd0…`) | identical (`bbd7ce55…`) |
+
+Interpretation: the build is reproducible **within one runner image, one toolchain and one work path**. The DLL hashes were **stable across separate CI runs** (same runner image): SQLCipher `bbd7ce55…` in three runs, SQLite3MC `99866cd0…` in five. The earlier SQLCipher mismatch came from a different work path, not from nondeterminism at a fixed path.
+
+**Residual supply-chain risk (not closed by this spike):**
+
+- Toolchain pins are recorded (`Get-ToolchainInfo`) but are GitHub-hosted runner defaults, not locked. A runner-image update can change MSVC, Windows SDK or CMake.
+- Source is pinned by tag and by commit SHA (`pins.json`). Tag signatures were not verified.
+- OpenSSL 3.5.9 is built from source with a pinned build date. Its source hash is recorded, but the OpenSSL signature was not checked.
+- Independent reproduction on a second machine or runner image was **not** performed.
+- No binary provenance attestation, SBOM or signing of the built DLLs exists.
+
+### 8.6 Native diagnostics and secret handling
+
+- SQLCipher codec diagnostics reach native stderr (S0 finding 2). Not captured by any test. Open for both candidates.
+- No test checks the key against native stderr. W-09 checks managed output only.
+- Exceptions from the wrapper contain no key material (W-02).
+- Keys are random per run and never stored, never placed on the command line (crash child reads `SPIKE_KEY` from the environment).
+
+## 9. S0.2 status
+
+| Item | Status |
+|---|---|
+| S-05c evaluated through the wrapper | **Done** on both. Original S-05c still FAILS. Unsupported keyword is distinct from successful native encryption. |
+| S-09 temp-file confidentiality | **Not passed for SQLCipher** (S-09a, S-09f). **Passed for SQLite3MC** on the listed surfaces, with the gaps in §8.3. |
+| Reproducibility | **Reproducible** within one runner image and fixed work path. Residual supply-chain risk listed in §8.5. |
+| Power-loss and recovery (process kill) | **Complete for the process-kill scenarios.** Real power loss **not tested**. |
+| Wrong-key write (R-01 / R-07) | **SQLCipher checkpoint-on-close** writes the file regardless of key (R-08). Wrong key itself does not write. Open. |
+| Windows CI | **Available**: run 46287766779 (spike), run 46287766734 and 46287771440 (production, `af502d0`). |
+| Production | **Unchanged.** Persistence disabled. No production code or dependency changes in this addendum. |
+| D2-10 | **UNRESOLVED.** No Owner decision recorded. Both candidates remain PROPOSED. |
+| PR #8 | **Unmerged.** |
+
+*Executed in CI, not passed as production. Spike evidence only. No production approval for either candidate. D2-10 UNRESOLVED.*
