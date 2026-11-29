@@ -64,15 +64,23 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File spikes/d2-10-sqlcipher/native/Build-SQLCipher.ps1 -OutDir "$env:RUNNER_TEMP/d2-10-native/sqlcipher"
 
+      # The rebuild uses the SAME absolute work directory, after deleting it. A different path can change
+      # bytes (source paths embedded by OpenSSL and similar), so a different path would test something else.
       - name: Rebuild SQLite3MC from clean work directory (reproducibility)
         if: matrix.candidate == 'sqlite3mc'
         shell: pwsh
-        run: pwsh -NoProfile -File spikes/d2-10-sqlcipher/native/Build-SQLite3MC.ps1 -OutDir "$env:RUNNER_TEMP/d2-10-native-repro/sqlite3mc" -WorkDir "$env:RUNNER_TEMP/d2-10-build-repro"
+        run: |
+          Remove-Item -LiteralPath "$env:RUNNER_TEMP/d2-10-build" -Recurse -Force -ErrorAction SilentlyContinue
+          pwsh -NoProfile -File spikes/d2-10-sqlcipher/native/Build-SQLite3MC.ps1 -OutDir "$env:RUNNER_TEMP/d2-10-native-repro/sqlite3mc" -WorkDir "$env:RUNNER_TEMP/d2-10-build"
+          if ($LASTEXITCODE -ne 0) { throw "rebuild failed" }
 
       - name: Rebuild SQLCipher from clean work directory (reproducibility)
         if: matrix.candidate == 'sqlcipher'
         shell: pwsh
-        run: pwsh -NoProfile -File spikes/d2-10-sqlcipher/native/Build-SQLCipher.ps1 -OutDir "$env:RUNNER_TEMP/d2-10-native-repro/sqlcipher" -WorkDir "$env:RUNNER_TEMP/d2-10-build-repro"
+        run: |
+          Remove-Item -LiteralPath "$env:RUNNER_TEMP/d2-10-build" -Recurse -Force -ErrorAction SilentlyContinue
+          pwsh -NoProfile -File spikes/d2-10-sqlcipher/native/Build-SQLCipher.ps1 -OutDir "$env:RUNNER_TEMP/d2-10-native-repro/sqlcipher" -WorkDir "$env:RUNNER_TEMP/d2-10-build"
+          if ($LASTEXITCODE -ne 0) { throw "rebuild failed" }
 
       - name: Compare the two builds (reproducibility)
         if: always()
@@ -104,7 +112,36 @@ jobs:
           if ($same) {
             Write-Host "::notice title=S0 $c reproducibility::bit-for-bit identical ($ha)"
           } else {
-            Write-Host "::error title=S0 $c reproducibility::NOT identical: $ha vs $hb"
+            # Diagnostics only: where do the bytes differ, and which printable strings differ?
+            $ba = [IO.File]::ReadAllBytes($a)
+            $bb = [IO.File]::ReadAllBytes($b)
+            $n = [Math]::Min($ba.Length, $bb.Length)
+            $diffCount = 0
+            $first = -1
+            for ($i = 0; $i -lt $n; $i++) {
+              if ($ba[$i] -ne $bb[$i]) { $diffCount++; if ($first -lt 0) { $first = $i } }
+            }
+            $diag = @("sizes: $($ba.Length) vs $($bb.Length); differing bytes in common range: $diffCount; first offset: $first")
+            if ($first -ge 0) {
+              $lo = [Math]::Max(0, $first - 48)
+              $hi = [Math]::Min($n, $first + 48)
+              $ctxA = [Text.Encoding]::ASCII.GetString($ba, $lo, $hi - $lo) -replace '[^ -~]', '.'
+              $ctxB = [Text.Encoding]::ASCII.GetString($bb, $lo, $hi - $lo) -replace '[^ -~]', '.'
+              $diag += "context build1: $ctxA"
+              $diag += "context build2: $ctxB"
+            }
+            $strs = { param($bytes) ([regex]::Matches([Text.Encoding]::ASCII.GetString($bytes), '[ -~]{12,}') | ForEach-Object { $_.Value } | Sort-Object -Unique) }
+            $sa = & $strs $ba
+            $sb = & $strs $bb
+            $onlyA = @($sa | Where-Object { $_ -notin $sb })
+            $onlyB = @($sb | Where-Object { $_ -notin $sa })
+            $diag += "strings only in build1: $($onlyA.Count)"
+            $diag += ($onlyA | Select-Object -First 25 | ForEach-Object { "  build1> $_" })
+            $diag += "strings only in build2: $($onlyB.Count)"
+            $diag += ($onlyB | Select-Object -First 25 | ForEach-Object { "  build2> $_" })
+            $diag | ForEach-Object { Write-Host $_ }
+            $diag | Add-Content -LiteralPath "$out/reproducibility.txt"
+            Write-Host "::error title=S0 $c reproducibility::NOT identical: $ha vs $hb; $($diag[0])"
           }
           exit 0
 

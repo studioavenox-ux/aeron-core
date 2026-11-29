@@ -448,9 +448,10 @@ Test("S-09a", "Temp FILE: sorter spill files observed mid-query contain no plain
         Expect(rd.Read(), "no rows returned");
         seen = ScanTree(dir, token);
     });
-    if (seen!.Count == 0) throw new InconclusiveException("no temp files observed; the sorter did not spill");
-    Expect(!seen.Any(f => f.HasToken), "plaintext token found in temp files: " + Describe(seen));
-    return "observed mid-query: " + Describe(seen);
+    List<FileObservation> observed = seen ?? new List<FileObservation>();
+    if (observed.Count == 0) throw new InconclusiveException("no temp files observed; the sorter did not spill");
+    Expect(!observed.Any(f => f.HasToken), "plaintext token found in temp files: " + Describe(observed));
+    return "observed mid-query: " + Describe(observed);
 });
 
 Test("S-09b", "Temp MEMORY: any temp files observed mid-query contain no plaintext", () =>
@@ -472,8 +473,9 @@ Test("S-09b", "Temp MEMORY: any temp files observed mid-query contain no plainte
         Expect(rd.Read(), "no rows returned");
         seen = ScanTree(dir, token);
     });
-    Expect(!seen!.Any(f => f.HasToken), "plaintext token found in temp files: " + Describe(seen));
-    return "observed mid-query: " + Describe(seen);
+    List<FileObservation> observed = seen ?? new List<FileObservation>();
+    Expect(!observed.Any(f => f.HasToken), "plaintext token found in temp files: " + Describe(observed));
+    return "observed mid-query: " + Describe(observed);
 });
 
 Test("S-09c", "Rollback journal and database file mid-transaction (cache spill): no plaintext", () =>
