@@ -34,7 +34,9 @@ jobs:
         run: |
           $candidate = '${{ matrix.candidate }}'
           $out = Join-Path $env:RUNNER_TEMP "d2-10-repro/$candidate"
-          $work = Join-Path $env:RUNNER_TEMP 'd2-10-clean-build'
+          # Match the S0 workflow's absolute native work path so cross-workflow hashes
+          # test toolchain/build determinism rather than a different source/output path.
+          $work = Join-Path $env:RUNNER_TEMP 'd2-10-build'
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
           if ($candidate -eq 'sqlite3mc') {
