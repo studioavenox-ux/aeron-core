@@ -12,8 +12,8 @@
 #:property ManagePackageVersionsCentrally=false
 #:package Microsoft.Data.Sqlite.Core@10.0.15
 #:package SQLitePCLRaw.core@2.1.13
-#:package SQLitePCLRaw.provider.e_sqlcipher@2.1.13
-#:package SQLitePCLRaw.provider.e_sqlite3mc@2.1.13
+#:package SQLitePCLRaw.provider.e_sqlcipher@2.1.11
+#:package SQLitePCLRaw.provider.e_sqlite3mc@2.1.11
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
