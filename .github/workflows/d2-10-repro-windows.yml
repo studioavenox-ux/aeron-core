@@ -1,0 +1,126 @@
+name: D2-10 S0.2 Clean Windows Reproducibility (non-production)
+
+# Each candidate is built in two independent GitHub-hosted Windows VMs. This workflow
+# is separate from AERON Windows CI and the behavioral spike; it does not approve a DLL.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - arena/073280ba-aeron-core
+    paths:
+      - 'spikes/d2-10-sqlcipher/**'
+      - '.github/workflows/d2-10-repro-windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.candidate }} (${{ matrix.replica }} clean Windows VM)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        candidate: [sqlite3mc, sqlcipher]
+        replica: [clean-a, clean-b]
+
+    steps:
+      - name: Checkout pinned spike scripts
+        uses: actions/checkout@v5
+
+      - name: Build from pinned source in a clean work directory
+        shell: pwsh
+        run: |
+          $candidate = '${{ matrix.candidate }}'
+          $out = Join-Path $env:RUNNER_TEMP "d2-10-repro/$candidate"
+          # Match the S0 workflow's absolute native work path so cross-workflow hashes
+          # test toolchain/build determinism rather than a different source/output path.
+          $work = Join-Path $env:RUNNER_TEMP 'd2-10-build'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+          if ($candidate -eq 'sqlite3mc') {
+            pwsh -NoProfile -File spikes/d2-10-sqlcipher/native/Build-SQLite3MC.ps1 -OutDir $out -WorkDir $work
+          } else {
+            pwsh -NoProfile -File spikes/d2-10-sqlcipher/native/Build-SQLCipher.ps1 -OutDir $out -WorkDir $work
+          }
+          if ($LASTEXITCODE -ne 0) { throw "clean build failed for $candidate" }
+          if (-not (Test-Path -LiteralPath (Join-Path $out 'e_sqlite3.dll'))) { throw "missing DLL for $candidate" }
+          if (-not (Test-Path -LiteralPath (Join-Path $out 'manifest.json'))) { throw "missing manifest for $candidate" }
+
+      - name: Publish build and toolchain evidence
+        uses: actions/upload-artifact@v7
+        with:
+          name: d2-10-repro-${{ matrix.candidate }}-${{ matrix.replica }}
+          path: ${{ runner.temp }}/d2-10-repro/${{ matrix.candidate }}
+          retention-days: 14
+          if-no-files-found: error
+
+  compare:
+    name: Compare ${{ matrix.candidate }} clean-build evidence
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        candidate: [sqlite3mc, sqlcipher]
+
+    steps:
+      - name: Download clean-a build
+        uses: actions/download-artifact@v6
+        with:
+          name: d2-10-repro-${{ matrix.candidate }}-clean-a
+          path: ${{ runner.temp }}/repro-clean-a
+
+      - name: Download clean-b build
+        uses: actions/download-artifact@v6
+        with:
+          name: d2-10-repro-${{ matrix.candidate }}-clean-b
+          path: ${{ runner.temp }}/repro-clean-b
+
+      - name: Compare DLL hashes, generated inputs, compiler and SDK evidence
+        shell: pwsh
+        run: |
+          $candidate = '${{ matrix.candidate }}'
+          $aDir = Join-Path $env:RUNNER_TEMP 'repro-clean-a'
+          $bDir = Join-Path $env:RUNNER_TEMP 'repro-clean-b'
+          $aDll = Join-Path $aDir 'e_sqlite3.dll'
+          $bDll = Join-Path $bDir 'e_sqlite3.dll'
+          $aManifestPath = Join-Path $aDir 'manifest.json'
+          $bManifestPath = Join-Path $bDir 'manifest.json'
+          foreach ($path in @($aDll, $bDll, $aManifestPath, $bManifestPath)) {
+            if (-not (Test-Path -LiteralPath $path)) { throw "missing reproducibility input: $path" }
+          }
+          $a = Get-Content -Raw -LiteralPath $aManifestPath | ConvertFrom-Json
+          $b = Get-Content -Raw -LiteralPath $bManifestPath | ConvertFrom-Json
+          $hashA = (Get-FileHash -LiteralPath $aDll -Algorithm SHA256).Hash.ToLowerInvariant()
+          $hashB = (Get-FileHash -LiteralPath $bDll -Algorithm SHA256).Hash.ToLowerInvariant()
+          $sizeA = (Get-Item -LiteralPath $aDll).Length
+          $sizeB = (Get-Item -LiteralPath $bDll).Length
+          $generatedA = @($a.build_evidence.generated_sources | ForEach-Object { "$($_.path)|$($_.sha256)|$($_.bytes)" } | Sort-Object)
+          $generatedB = @($b.build_evidence.generated_sources | ForEach-Object { "$($_.path)|$($_.sha256)|$($_.bytes)" } | Sort-Object)
+          $generatedEqual = ($generatedA -join "`n") -ceq ($generatedB -join "`n")
+          Write-Host "candidate: $candidate"
+          Write-Host "clean-a dll sha256=$hashA bytes=$sizeA"
+          Write-Host "clean-b dll sha256=$hashB bytes=$sizeB"
+          Write-Host "generated sources equal: $generatedEqual"
+          Write-Host "clean-a toolchain: $(ConvertTo-Json $a.toolchain -Depth 10 -Compress)"
+          Write-Host "clean-b toolchain: $(ConvertTo-Json $b.toolchain -Depth 10 -Compress)"
+          Write-Host "clean-a build evidence: $(ConvertTo-Json $a.build_evidence -Depth 10 -Compress)"
+          Write-Host "clean-b build evidence: $(ConvertTo-Json $b.build_evidence -Depth 10 -Compress)"
+          $toolFields = @('cl', 'link', 'cmake', 'perl', 'vc_tools_version', 'windows_sdk_version', 'runner_image', 'os', 'source_date_epoch')
+          foreach ($field in $toolFields) {
+            $valueA = [string]$a.toolchain.$field
+            $valueB = [string]$b.toolchain.$field
+            if ($valueA -cne $valueB) { Write-Host "toolchain difference [$field]: clean-a='$valueA' clean-b='$valueB'" }
+          }
+          if (-not $generatedEqual) {
+            Write-Host '::error title=Generated-source mismatch::Generated source path/hash/size differs between clean Windows builds.'
+            exit 1
+          }
+          if ($hashA -cne $hashB -or $sizeA -ne $sizeB) {
+            Write-Host '::error title=Non-reproducible DLL::Clean Windows builds do not match. Compare toolchain, SDK, timestamps, generated-source and PE timestamp evidence above.'
+            exit 1
+          }
+          Write-Host "::notice title=$candidate reproducibility::Two independent clean Windows builds are byte-identical: $hashA"

@@ -1,0 +1,207 @@
+name: D2-10 S0 Encryption Spike (non-production)
+
+# NON-PRODUCTION. Isolated feasibility spike for D2-10 / proposed D2-11.
+# Not part of AERON Windows CI (ci-windows.yml), not referenced by Aeron.sln, and not a release gate.
+# Builds two candidates from pinned upstream source on a Windows x64 runner and runs the same tests.
+# No prebuilt native binary is downloaded. Synthetic data only.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - arena/073280ba-aeron-core
+    paths:
+      - 'spikes/d2-10-sqlcipher/**'
+      - '.github/workflows/d2-10-spike-windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  spike:
+    name: S0 spike (${{ matrix.candidate }} · Windows x64)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        candidate: [sqlite3mc, sqlcipher]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup .NET 10 LTS SDK (global.json)
+        uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - name: Setup Python (stock SQLite cross-check only)
+        id: python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Verify toolchain
+        shell: pwsh
+        run: |
+          # Probe only. MSVC is imported by the build script (VsDevCmd), so cl/nmake are
+          # intentionally not on PATH here. Non-zero native exit codes must not fail this step.
+          $perl = Get-Command perl -ErrorAction SilentlyContinue
+          Write-Host "perl: $(if ($perl) { $perl.Source } else { 'NOT FOUND' })"
+          dotnet --version
+          python --version
+          cmake --version
+          git --version
+
+      - name: Build SQLite3 Multiple Ciphers from pinned source
+        if: matrix.candidate == 'sqlite3mc'
+        shell: pwsh
+        run: pwsh -NoProfile -File spikes/d2-10-sqlcipher/native/Build-SQLite3MC.ps1 -OutDir "$env:RUNNER_TEMP/d2-10-native/sqlite3mc"
+
+      - name: Build SQLCipher (OpenSSL backend) from pinned source
+        if: matrix.candidate == 'sqlcipher'
+        shell: pwsh
+        run: pwsh -NoProfile -File spikes/d2-10-sqlcipher/native/Build-SQLCipher.ps1 -OutDir "$env:RUNNER_TEMP/d2-10-native/sqlcipher"
+
+      # The rebuild uses the SAME absolute work directory, after deleting it. A different path can change
+      # bytes (source paths embedded by OpenSSL and similar), so a different path would test something else.
+      - name: Rebuild SQLite3MC from clean work directory (reproducibility)
+        if: matrix.candidate == 'sqlite3mc'
+        shell: pwsh
+        run: |
+          Remove-Item -LiteralPath "$env:RUNNER_TEMP/d2-10-build" -Recurse -Force -ErrorAction SilentlyContinue
+          pwsh -NoProfile -File spikes/d2-10-sqlcipher/native/Build-SQLite3MC.ps1 -OutDir "$env:RUNNER_TEMP/d2-10-native-repro/sqlite3mc" -WorkDir "$env:RUNNER_TEMP/d2-10-build"
+          if ($LASTEXITCODE -ne 0) { throw "rebuild failed" }
+
+      - name: Rebuild SQLCipher from clean work directory (reproducibility)
+        if: matrix.candidate == 'sqlcipher'
+        shell: pwsh
+        run: |
+          Remove-Item -LiteralPath "$env:RUNNER_TEMP/d2-10-build" -Recurse -Force -ErrorAction SilentlyContinue
+          pwsh -NoProfile -File spikes/d2-10-sqlcipher/native/Build-SQLCipher.ps1 -OutDir "$env:RUNNER_TEMP/d2-10-native-repro/sqlcipher" -WorkDir "$env:RUNNER_TEMP/d2-10-build"
+          if ($LASTEXITCODE -ne 0) { throw "rebuild failed" }
+
+      - name: Compare the two builds (reproducibility)
+        if: always()
+        shell: pwsh
+        run: |
+          $c = '${{ matrix.candidate }}'
+          $a = "$env:RUNNER_TEMP/d2-10-native/$c/e_sqlite3.dll"
+          $b = "$env:RUNNER_TEMP/d2-10-native-repro/$c/e_sqlite3.dll"
+          $out = "$env:RUNNER_TEMP/d2-10-results/$c"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          if (-not ((Test-Path -LiteralPath $a) -and (Test-Path -LiteralPath $b))) {
+            "NOT COMPARED: one or both builds missing" | Set-Content -LiteralPath "$out/reproducibility.txt"
+            Write-Host "::error title=S0 $c reproducibility::one or both builds missing; not compared"
+            exit 0
+          }
+          $ha = (Get-FileHash -LiteralPath $a -Algorithm SHA256).Hash.ToLowerInvariant()
+          $hb = (Get-FileHash -LiteralPath $b -Algorithm SHA256).Hash.ToLowerInvariant()
+          $same = $ha -eq $hb
+          $lines = @(
+            "candidate: $c",
+            "build_1_sha256: $ha",
+            "build_2_sha256: $hb",
+            "bit_for_bit_identical: $same",
+            "build_1_manifest: $env:RUNNER_TEMP/d2-10-native/$c/manifest.json",
+            "build_2_manifest: $env:RUNNER_TEMP/d2-10-native-repro/$c/manifest.json"
+          )
+          $lines | Set-Content -LiteralPath "$out/reproducibility.txt"
+          $lines | ForEach-Object { Write-Host $_ }
+          if ($same) {
+            Write-Host "::notice title=S0 $c reproducibility::bit-for-bit identical ($ha)"
+          } else {
+            # Diagnostics only: where do the bytes differ, and which printable strings differ?
+            $ba = [IO.File]::ReadAllBytes($a)
+            $bb = [IO.File]::ReadAllBytes($b)
+            $n = [Math]::Min($ba.Length, $bb.Length)
+            $diffCount = 0
+            $first = -1
+            for ($i = 0; $i -lt $n; $i++) {
+              if ($ba[$i] -ne $bb[$i]) { $diffCount++; if ($first -lt 0) { $first = $i } }
+            }
+            $diag = @("sizes: $($ba.Length) vs $($bb.Length); differing bytes in common range: $diffCount; first offset: $first")
+            if ($first -ge 0) {
+              $lo = [Math]::Max(0, $first - 48)
+              $hi = [Math]::Min($n, $first + 48)
+              $ctxA = [Text.Encoding]::ASCII.GetString($ba, $lo, $hi - $lo) -replace '[^ -~]', '.'
+              $ctxB = [Text.Encoding]::ASCII.GetString($bb, $lo, $hi - $lo) -replace '[^ -~]', '.'
+              $diag += "context build1: $ctxA"
+              $diag += "context build2: $ctxB"
+            }
+            $strs = { param($bytes) ([regex]::Matches([Text.Encoding]::ASCII.GetString($bytes), '[ -~]{12,}') | ForEach-Object { $_.Value } | Sort-Object -Unique) }
+            $sa = & $strs $ba
+            $sb = & $strs $bb
+            $onlyA = @($sa | Where-Object { $_ -notin $sb })
+            $onlyB = @($sb | Where-Object { $_ -notin $sa })
+            $diag += "strings only in build1: $($onlyA.Count)"
+            $diag += ($onlyA | Select-Object -First 25 | ForEach-Object { "  build1> $_" })
+            $diag += "strings only in build2: $($onlyB.Count)"
+            $diag += ($onlyB | Select-Object -First 25 | ForEach-Object { "  build2> $_" })
+            $diag | ForEach-Object { Write-Host $_ }
+            $diag | Add-Content -LiteralPath "$out/reproducibility.txt"
+            Write-Host "::error title=S0 $c reproducibility::NOT identical: $ha vs $hb; $($diag[0])"
+          }
+          exit 0
+
+      - name: Run S0 spike tests
+        shell: pwsh
+        run: |
+          $native = "$env:RUNNER_TEMP/d2-10-native/${{ matrix.candidate }}"
+          $out    = "$env:RUNNER_TEMP/d2-10-results/${{ matrix.candidate }}"
+          $work   = "$env:RUNNER_TEMP/d2-10-work/${{ matrix.candidate }}"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          dotnet run spikes/d2-10-sqlcipher/dotnet/Spike.cs -- `
+            --candidate "${{ matrix.candidate }}" `
+            --dll "$native/e_sqlite3.dll" `
+            --manifest "$native/manifest.json" `
+            --out "$out" `
+            --workdir "$work" `
+            --python "${{ steps.python.outputs.python-path }}" `
+            --fixture spikes/d2-10-sqlcipher/dotnet/stock_fixture.py 2>&1 | Tee-Object -FilePath "$out/dotnet-run.log"
+          if ($LASTEXITCODE -ne 0) { throw "S0 spike reported failures (exit $LASTEXITCODE)." }
+
+      - name: Report spike results as annotations (always)
+        # Job logs and artifacts are not readable outside GitHub. Annotations are, but GitHub
+        # truncates a step to about 10 annotations, so the full summary goes in a few large
+        # messages (newlines escaped). Non-secret output only.
+        if: always()
+        shell: pwsh
+        run: |
+          function Escape-Annotation([string]$t) {
+            return ($t -replace '%', '%25' -replace "`r", '%0D' -replace "`n", '%0A')
+          }
+          $c = '${{ matrix.candidate }}'
+          $out = "$env:RUNNER_TEMP/d2-10-results/$c"
+          $summary = Join-Path $out 'summary.md'
+          if (Test-Path -LiteralPath $summary) {
+            $text = Get-Content -LiteralPath $summary -Raw
+            $chunkSize = 3000
+            $parts = [Math]::Ceiling($text.Length / $chunkSize)
+            for ($i = 0; $i -lt $parts; $i++) {
+              $chunk = $text.Substring($i * $chunkSize, [Math]::Min($chunkSize, $text.Length - $i * $chunkSize))
+              Write-Host ("::notice title=S0 {0} summary {1}/{2}::{3}" -f $c, ($i + 1), $parts, (Escape-Annotation $chunk))
+            }
+          } else {
+            Write-Host "::error title=S0 $c::no summary.md (spike did not finish; see error line below)"
+            $log = Join-Path $out 'dotnet-run.log'
+            if (Test-Path -LiteralPath $log) {
+              $tail = (Get-Content -LiteralPath $log | Select-Object -Last 25) -join "`n"
+              Write-Host ("::error title=S0 {0} log tail::{1}" -f $c, (Escape-Annotation $tail.Substring([Math]::Max(0, $tail.Length - 3000))))
+            } else {
+              Write-Host "::error title=S0 $c::no dotnet-run.log either (spike never started)"
+            }
+          }
+
+      - name: Publish spike evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: d2-10-s0-${{ matrix.candidate }}
+          path: |
+            ${{ runner.temp }}/d2-10-native/${{ matrix.candidate }}
+            ${{ runner.temp }}/d2-10-results/${{ matrix.candidate }}
+            ${{ runner.temp }}/d2-10-native-repro/${{ matrix.candidate }}
+          retention-days: 14
+          if-no-files-found: warn
