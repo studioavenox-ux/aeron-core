@@ -12,7 +12,8 @@
 #:property ManagePackageVersionsCentrally=false
 #:package Microsoft.Data.Sqlite.Core@10.0.15
 #:package SQLitePCLRaw.core@2.1.13
-#:package SQLitePCLRaw.provider.e_sqlite3@2.1.13
+#:package SQLitePCLRaw.provider.e_sqlcipher@2.1.13
+#:package SQLitePCLRaw.provider.e_sqlite3mc@2.1.13
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
@@ -46,14 +47,29 @@ var manifest = JsonDocument.Parse(File.ReadAllText(manifestPath)).RootElement;
 var results = new List<Result>();
 
 // ---- Load the candidate native library explicitly -------------------------------------------
-nint nativeHandle = 0;
-NativeLibrary.SetDllImportResolver(typeof(SQLite3Provider_e_sqlite3).Assembly, (name, _, _) =>
+// Microsoft.Data.Sqlite classifies encryption support by SQLitePCLRaw's provider library name.
+// `e_sqlite3` is intentionally classified as unencrypted; expose each candidate under its actual
+// provider identity while resolving that import to the isolated, self-built e_sqlite3.dll.
+string providerLibraryName = candidate switch
 {
-    if (name != "e_sqlite3") return 0;
+    "sqlcipher" => "e_sqlcipher",
+    "sqlite3mc" => "e_sqlite3mc",
+    _ => throw new ArgumentException($"unsupported candidate: {candidate}"),
+};
+ISQLite3Provider provider = candidate switch
+{
+    "sqlcipher" => new SQLite3Provider_e_sqlcipher(),
+    "sqlite3mc" => new SQLite3Provider_e_sqlite3mc(),
+    _ => throw new ArgumentException($"unsupported candidate: {candidate}"),
+};
+nint nativeHandle = 0;
+NativeLibrary.SetDllImportResolver(provider.GetType().Assembly, (name, _, _) =>
+{
+    if (!string.Equals(name, providerLibraryName, StringComparison.Ordinal)) return 0;
     nativeHandle = NativeLibrary.Load(dllPath);
     return nativeHandle;
 });
-raw.SetProvider(new SQLite3Provider_e_sqlite3());
+raw.SetProvider(provider);
 
 // ---- P: provenance ---------------------------------------------------------------------------
 Test("P-01", "Native DLL SHA-256 equals the build manifest", () =>
@@ -64,14 +80,14 @@ Test("P-01", "Native DLL SHA-256 equals the build manifest", () =>
     return $"sha256={actual}";
 });
 
-Test("S-02", "Candidate DLL is the only e_sqlite3 module loaded; SQLite version reported", () =>
+Test("S-02", "Candidate DLL is the only e_sqlite3.dll module loaded; SQLite version reported", () =>
 {
     using var c = Open(":memory:");
     string version = Scalar(c, "SELECT sqlite_version()");
     var modules = LoadedE_sqlite3Modules();
-    Expect(modules.Count == 1, $"expected 1 e_sqlite3 module, found {modules.Count}: {string.Join("; ", modules)}");
+    Expect(modules.Count == 1, $"expected 1 e_sqlite3.dll module, found {modules.Count}: {string.Join("; ", modules)}");
     Expect(string.Equals(modules[0], dllPath, StringComparison.OrdinalIgnoreCase), $"loaded {modules[0]} != {dllPath}");
-    return $"sqlite_version={version}; module={modules[0]}";
+    return $"sqlite_version={version}; module={modules[0]}; provider={providerLibraryName}";
 });
 
 Test("S-02b", "Candidate identity pragma reports a non-empty value", () =>
@@ -167,16 +183,18 @@ Test("S-05c", "Microsoft.Data.Sqlite Password= keyword opens and reads a keyed d
 {
     string p = Path.Combine(workDir, "enc-mds.db");
     string key = RandomKey();
-    using (var c = new SqliteConnection($"Data Source={p};Password={key};Pooling=False"))
+    string connectionString = $"Data Source={p};Password={key};Pooling=False";
+    using (var c = new SqliteConnection(connectionString))
     {
         c.Open();
         Exec(c, "CREATE TABLE t(x)");
         Exec(c, "INSERT INTO t VALUES ('ok')");
     }
-    using var r = Open(p, key);
+    using var r = new SqliteConnection(connectionString);
+    r.Open();
     string v = Scalar(r, "SELECT x FROM t");
     Expect(v == "ok", $"value={v}");
-    return "Password= round trip ok";
+    return "Password= create + reopen + readback ok";
 });
 
 Test("S-06", "Wrong key rejected on first read (SQLITE_NOTADB)", () =>
@@ -316,7 +334,7 @@ Test("D-01", "No second native SQLite loaded (no bundle_e_sqlite3 or SourceGear 
     return string.Join(", ", names);
 });
 
-// ---- W: controlled keyed-open wrapper. S-05c is NOT changed. This evaluates a replacement path. ----
+// ---- W: guarded PRAGMA-key wrapper, tested separately from the Password= connection-string path. ----
 string wKey1 = RandomKey();
 string wKey2 = RandomKey();
 string wPath = Path.Combine(workDir, "w-guarded.db");
@@ -446,14 +464,18 @@ Test("W-10", "Pooling probe: a reused native connection cannot grant access with
             Expect(Scalar(right, "SELECT x FROM t") == "pool-ok", "initial pooled correct-key read failed");
         }
 
+        // Key material is deliberately absent from the connection string. Microsoft.Data.Sqlite's
+        // pool groups are keyed by connection string, so this repeats the same pool identity while
+        // changing only the post-open PRAGMA key; a retained native handle must not grant access.
         int wrongKeyError = -1;
+        bool wrongKeyGrantedAccess = false;
         try
         {
             using var wrong = OpenWithPooling(p, wrongKey);
             try
             {
-                Scalar(wrong, "SELECT x FROM t");
-                throw new SpikeAssertionException("pooled connection granted access after a wrong key");
+                _ = Scalar(wrong, "SELECT x FROM t");
+                wrongKeyGrantedAccess = true;
             }
             catch (SqliteException ex)
             {
@@ -469,6 +491,7 @@ Test("W-10", "Pooling probe: a reused native connection cannot grant access with
         {
             Expect(Scalar(recovered, "SELECT x FROM t") == "pool-ok", "correct key failed after pooled wrong-key attempt");
         }
+        Expect(!wrongKeyGrantedAccess, "Pooling=True retained a keyed native handle and granted a wrong-key read");
         return $"Pooling=True probe refused the wrong-key access (sqlite code {wrongKeyError}); correct-key access recovered";
     }
     finally
@@ -1236,7 +1259,7 @@ static string JsonStr(string value)
     return sb.Append('"').ToString();
 }
 
-// ---- Controlled keyed-open wrapper (S-05c replacement evaluation) ----
+// ---- Controlled keyed-open wrapper (separate PRAGMA-key path) --------------------------------
 // Policy checks run before database access. A new path is exclusively reserved as an empty file,
 // then opened in ReadWrite-only mode (never ReadWriteCreate). PRAGMA key is the first SQL statement;
 // a verifying read succeeds before the connection is returned. Pooling is disabled.
