@@ -217,10 +217,13 @@ jobs:
             # Compiler output is the only useful diagnosis and job logs are not always reachable, so emit
             # the errors themselves as annotations (chunked; GitHub truncates a step to about 10).
             # MSBuild colourises its output with ANSI escapes, which break a naive pattern match; drop them.
-            $errors = @(Get-Content -LiteralPath $log |
-              ForEach-Object { $_ -replace "\x1b\[[0-9;]*m", '' } |
-              Where-Object { $_ -match '(error|warning) [A-Z]+\d+' })
-            if ($errors.Count -eq 0) { $errors = @(Get-Content -LiteralPath $log | Select-Object -Last 60) }
+            $clean = @(Get-Content -LiteralPath $log |
+              ForEach-Object { $_ -replace "\x1b\[[0-9;]*m", '' })
+            $errors = @($clean | Where-Object { $_ -match '(error|warning) [A-Z]+\d+' })
+            if ($errors.Count -eq 0) { $errors = @($clean | Select-Object -Last 80) }
+            # Always keep the whole log for the evidence artifact: annotations are lossy.
+            New-Item -ItemType Directory -Force -Path (Join-Path $env:RUNNER_TEMP 's0-3-evidence') | Out-Null
+            Copy-Item -LiteralPath $log -Destination (Join-Path $env:RUNNER_TEMP 's0-3-evidence/build.log') -Force
             $text = ($errors -join "`n")
             for ($i = 0; $i -lt [Math]::Ceiling($text.Length / 3000); $i++) {
               $chunk = $text.Substring($i * 3000, [Math]::Min(3000, $text.Length - $i * 3000))
