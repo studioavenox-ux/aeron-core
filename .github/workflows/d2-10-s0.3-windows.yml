@@ -81,33 +81,66 @@ jobs:
           # The Phase 1 memory sources are on the unmerged PR #8 branch at audit time. The prototype must
           # compile the real code, not a mock, so it fetches that exact commit. No checkout, no branch
           # switch, nothing written back to the working tree.
+          #
+          # Job logs and artifacts are not readable from every environment (an S0.2 finding), so every
+          # failure path here emits its own annotation instead of relying on the log tail.
+          function Fail([string]$message, [string]$detail) {
+            Write-Host "::error title=S0.3 production fetch::$message"
+            if ($detail) {
+              $escaped = ($detail -replace '%', '%25' -replace "`r", '%0D' -replace "`n", '%0A')
+              Write-Host ("::error title=S0.3 fetch detail::{0}" -f $escaped.Substring(0, [Math]::Min(3000, $escaped.Length)))
+            }
+            throw $message
+          }
+
           $root  = Join-Path $env:RUNNER_TEMP 's0-3-production'
           $clone = Join-Path $env:RUNNER_TEMP 's0-3-production.git'
           Remove-Item -LiteralPath $root, $clone -Recurse -Force -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Force -Path $root, $clone | Out-Null
 
-          # Pin by commit SHA, not by branch name (branch names move). c8c9dc1 is the PR #8 head audited
-          # for S0.3; fetching SHA c8c9dc1 by name fails because GitHub only allows an unadvertised object
-          # fetch by SHA when that commit is not a branch tip. A `vars.` override is honoured for a future
-          # re-pin, but the committed default is the immutable hash.
+          # Pin by commit (a branch name moves; a hash does not). The override exists for re-pinning.
           $productionRef = if ($env:AERON_S0_3_PRODUCTION_REF) { $env:AERON_S0_3_PRODUCTION_REF } else { 'c8c9dc187c22425776374a49eba0a45c4b8a4b6b' }
-          git -C $clone init --quiet
-          git -C $clone remote add origin "https://github.com/${{ github.repository }}.git"
-          git -C $clone fetch --quiet --depth 1 origin $productionRef
-          if ($LASTEXITCODE -ne 0) { throw "Fetching the pinned production ref '$productionRef' failed." }
-          $pinned = (git -C $clone rev-parse FETCH_HEAD).Trim()
-          if (-not $pinned.StartsWith($productionRef) -and $productionRef -match '^[0-9a-f]{40}$') {
-            throw "Fetched commit $pinned does not match the pin $productionRef."
+          $repoUrl = "https://github.com/${{ github.repository }}.git"
+
+          Push-Location $clone
+          try {
+            git init --quiet 2>&1 | Out-String | Write-Host
+            git remote add origin $repoUrl 2>&1 | Out-String | Write-Host
+
+            # Same shape the S0.2 workflows use for pinned upstreams: init, remote add, shallow fetch of
+            # one commit, verify HEAD. Retried once because a transient runner network error must not
+            # masquerade as a source problem.
+            $fetchLog = $null
+            for ($attempt = 1; $attempt -le 2; $attempt++) {
+              $fetchLog = (git fetch --depth 1 origin $productionRef 2>&1 | Out-String)
+              Write-Host $fetchLog
+              if ($LASTEXITCODE -eq 0) { break }
+              Write-Host "::warning title=S0.3 production fetch::attempt $attempt failed for '$productionRef'"
+              Start-Sleep -Seconds 5
+            }
+            if ($LASTEXITCODE -ne 0) { Fail "git fetch failed for '$productionRef'" $fetchLog }
+
+            $pinned = (git rev-parse FETCH_HEAD).Trim()
+            if ($LASTEXITCODE -ne 0 -or -not $pinned) { Fail "git rev-parse FETCH_HEAD failed" $pinned }
+            if ($productionRef -match '^[0-9a-f]{40}$' -and $pinned -ne $productionRef) {
+              Fail "fetched commit $pinned does not match the pin $productionRef" ''
+            }
+
+            # Materialise the tree without touching the working checkout.
+            $archive = (git archive $pinned 2>&1 | Out-String)
+            if ($LASTEXITCODE -ne 0) { Fail "git archive failed for $pinned" $archive }
           }
-          git -C $clone checkout --quiet FETCH_HEAD
-          if ($LASTEXITCODE -ne 0) { throw "Checking out the pinned production ref failed." }
+          finally { Pop-Location }
+
+          git --git-dir $clone archive $pinned | tar -x -C $root
+          if ($LASTEXITCODE -ne 0) { Fail "extracting the pinned tree failed" '' }
 
           $memory = Join-Path $root 'src/Aeron.Infrastructure/Memory/Sqlite/SqliteMemoryStore.cs'
           if (-not (Test-Path -LiteralPath $memory)) {
-            throw "The pinned ref '$pinned' does not contain the Phase 1 memory store. S0.3 refuses to run against absent production code."
+            Fail "the pinned ref '$pinned' does not contain the Phase 1 memory store" ''
           }
 
-          Write-Host "::notice title=S0.3 production sources::commit=$pinned"
+          Write-Host "::notice title=S0.3 production sources::commit=$pinned; Phase 1 memory store present"
           "AERON_PRODUCTION_ROOT=$root" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "AERON_S0_3_PRODUCTION_COMMIT=$pinned" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
