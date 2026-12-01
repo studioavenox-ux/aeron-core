@@ -4,6 +4,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Microsoft.Data.Sqlite;
@@ -119,6 +120,62 @@ public static class Sqlite3McNative
     }
 
     /// <summary>Every loaded module whose file name contains "e_sqlite3" (covers e_sqlite3.dll and e_sqlite3mc.dll).</summary>
+    public static IReadOnlyList<string> LoadedSqliteModules()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return [];
+        }
+
+        // Native images only, and the reason is not cosmetic. The managed provider assembly is called
+        // SQLitePCLRaw.provider.e_sqlite3mc.dll, so a naive "contains e_sqlite3" filter reports a MANAGED
+        // assembly as if it were the SQLite engine. Managed assemblies are compiled IL and carry a PE header
+        // with the IL-only (0x20) characteristic; native images do not. Filtering on that keeps this list
+        // to actual engines, which is the only thing engine-identity assertions may look at.
+        return Process.GetCurrentProcess().Modules
+            .Cast<ProcessModule>()
+            .Select(static m => m.FileName)
+            .Where(static f => !string.IsNullOrEmpty(f) &&
+                               Path.GetFileName(f).Contains("e_sqlite3", StringComparison.OrdinalIgnoreCase) &&
+                               IsNativeImage(f))
+            .OrderBy(static f => f, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    /// <summary>
+    /// True when the file is a native image rather than a .NET assembly.
+    /// </summary>
+    /// <remarks>
+    /// My first attempt read bit 0x20 of the COFF Characteristics field and called it "IL-only". That bit
+    /// is IMAGE_FILE_LARGE_ADDRESS_AWARE, and a normal native DLL sets it, so every engine was filtered
+    /// out and the module list came back empty. The IL-only flag lives in the CLR header, not there.
+    ///
+    /// <see cref="AssemblyName.GetAssemblyName(string)"/> reads assembly metadata without loading or
+    /// executing the file: it succeeds for managed assemblies and throws <see cref="BadImageFormatException"/>
+    /// for native images. That is the documented way to ask this question, and it cannot be fooled by a
+    /// filename.
+    /// </remarks>
+    private static bool IsNativeImage(string path)
+    {
+        try
+        {
+            _ = AssemblyName.GetAssemblyName(path);
+            return false;
+        }
+        catch (BadImageFormatException)
+        {
+            return true;
+        }
+        catch (FileNotFoundException)
+        {
+            return false;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+
     public static IReadOnlyList<string> LoadedSqliteModules()
     {
         if (!OperatingSystem.IsWindows())
