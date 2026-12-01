@@ -78,9 +78,38 @@ public sealed class EncryptedMemoryStoreFactory(string databasePath, string key)
 
     public async Task<EncryptedSqliteMemoryStore> CreateStoreAsync(CancellationToken cancellationToken = default)
     {
+        EnsureDatabaseCreated();
         var store = new EncryptedSqliteMemoryStore(DatabasePath, OpenKeyedAsync);
         await store.EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
         return store;
+    }
+
+    /// <summary>
+    /// Creates the encrypted database on first use, because every later open is a strict open of an
+    /// existing file (<see cref="SqliteKeyGuard"/> refuses to invent one). Production never needs this
+    /// step: its factory opens with ReadWriteCreate. Here creation is a separate, guarded decision, so it
+    /// has to happen once, explicitly, before the store is constructed.
+    /// </summary>
+    private void EnsureDatabaseCreated()
+    {
+        if (File.Exists(DatabasePath))
+        {
+            return;
+        }
+
+        try
+        {
+            var created = SqliteKeyGuard
+                .OpenAsync(DatabasePath, key, createNew: true)
+                .GetAwaiter()
+                .GetResult();
+            created.Connection.Dispose();
+        }
+        catch (Exception failure) when ((failure is IOException or KeyedOpenRefusedException) && File.Exists(DatabasePath))
+        {
+            // A concurrent first open won the atomic CreateNew claim. The file now exists and is keyed
+            // with this same key, which is the only state this method promises.
+        }
     }
 
     private async Task<SqliteConnection> OpenKeyedAsync(string path, CancellationToken cancellationToken)

@@ -275,10 +275,12 @@ jobs:
           $counts  = @(Get-Content -LiteralPath $log | Where-Object { $_ -match '^\s+(Total|Passed|Failed|Skipped):\s+\d+' } | Select-Object -Last 4)
           Write-Host ("::notice title=S0.3 suite result::{0}" -f (($summary + $counts) -join ' | ' -replace '[%\r\n]',' '))
           if ($code -ne 0) {
-            $failures = @(Get-Content -LiteralPath $log | Where-Object { $_ -match 'Failed |Error Message' } | Select-Object -First 80)
+            $all = @(Get-Content -LiteralPath $log)
+            $table = @($all | Where-Object { $_ -match '^\s*\|\s*`' })
+            $failures = if ($table.Count -gt 0) { $table } else { @($all | Where-Object { $_ -match 'Failed |Error Message' } | Select-Object -First 80) }
             $text = ($failures -join "`n")
-            for ($i = 0; $i -lt [Math]::Ceiling([Math]::Max($text.Length,1) / 3000); $i++) {
-              $chunk = $text.Substring($i * 3000, [Math]::Min(3000, $text.Length - $i * 3000))
+            for ($i = 0; $i -lt [Math]::Ceiling([Math]::Max($text.Length,1) / 12000); $i++) {
+              $chunk = $text.Substring($i * 12000, [Math]::Min(12000, $text.Length - $i * 12000))
               $escaped = ($chunk -replace '%', '%25' -replace "`r", '%0D' -replace "`n", '%0A')
               Write-Host ("::error title=S0.3 test failures {0}::{1}" -f ($i + 1), $escaped)
             }
