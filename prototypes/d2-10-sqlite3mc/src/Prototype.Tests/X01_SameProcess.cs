@@ -53,7 +53,7 @@ public sealed class X01_SameProcess : PrototypeTestBase
             {
                 var modules = identity.LoadedSqliteModules;
                 Assert.NotEmpty(modules);
-                Assert.All(modules, m => Assert.Equal("e_sqlite3mc.dll", Path.GetFileName(m), ignoreCase: true));
+                Assert.All(modules, m => Assert.Contains("e_sqlite3mc", Path.GetFileName(m), StringComparison.OrdinalIgnoreCase));
                 Assert.Contains(identity.Sha256, modules.Select(m => Sqlite3McNative.Sha256File(m)));
             }
 

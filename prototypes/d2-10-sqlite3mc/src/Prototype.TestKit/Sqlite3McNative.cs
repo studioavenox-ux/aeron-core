@@ -126,21 +126,52 @@ public static class Sqlite3McNative
             return [];
         }
 
-        // Inside the guard so the analyzer proves Process.Modules is only reached on Windows.
-        //
-        // Two modules can legitimately appear. SQLitePCLRaw.provider.e_sqlite3mc copies its own
-        // e_sqlite3mc.dll into the application directory and the runtime loads that file; the prototype
-        // additionally pins the CI-built library and asserts its hash. Both are the same SQLite3MC build,
-        // so the meaningful assertions are: every module is the same file name, and at least one is the
-        // exact hash this run was built from. Requiring a single module path would have been a test of
-        // deployment layout, not of engine identity.
+        // Native images only, and the reason is not cosmetic. The managed provider assembly is called
+        // SQLitePCLRaw.provider.e_sqlite3mc.dll, so a naive "contains e_sqlite3" filter reports a MANAGED
+        // assembly as if it were the SQLite engine. Managed assemblies are compiled IL and carry a PE header
+        // with the IL-only (0x20) characteristic; native images do not. Filtering on that keeps this list
+        // to actual engines, which is the only thing engine-identity assertions may look at.
         return Process.GetCurrentProcess().Modules
             .Cast<ProcessModule>()
             .Select(static m => m.FileName)
             .Where(static f => !string.IsNullOrEmpty(f) &&
-                               Path.GetFileName(f).Contains("e_sqlite3", StringComparison.OrdinalIgnoreCase))
+                               Path.GetFileName(f).Contains("e_sqlite3", StringComparison.OrdinalIgnoreCase) &&
+                               IsNativeImage(f))
             .OrderBy(static f => f, StringComparer.OrdinalIgnoreCase)
             .ToArray();
+    }
+
+    /// <summary>True when the file is a native PE image rather than a .NET assembly (IL-only flag clear).</summary>
+    private static bool IsNativeImage(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new BinaryReader(stream);
+            if (stream.Length < 0x40 || reader.ReadUInt16() != 0x5A4D)
+            {
+                return false;
+            }
+
+            stream.Position = 0x3C;
+            var peOffset = reader.ReadInt32();
+            if (peOffset <= 0 || peOffset + 0x18 > stream.Length)
+            {
+                return false;
+            }
+
+            stream.Position = peOffset + 0x16;
+            const ushort IlOnly = 0x20;
+            return (reader.ReadUInt16() & IlOnly) == 0;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// <summary>The provider the process is actually bound to, as SQLitePCL reports it.</summary>

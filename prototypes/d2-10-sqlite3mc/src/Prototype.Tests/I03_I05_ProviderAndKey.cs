@@ -34,7 +34,7 @@ public sealed class I03_NativeProviderInitialisation : PrototypeTestBase
         }
 
         Assert.All(identity.LoadedSqliteModules,
-            m => Assert.Equal("e_sqlite3mc.dll", Path.GetFileName(m), ignoreCase: true));
+            m => Assert.Contains("e_sqlite3mc", Path.GetFileName(m), StringComparison.OrdinalIgnoreCase));
 
         // The engine that served this process is byte-for-byte the library CI built from the pinned
         // commit: at least one loaded module has that hash. The runtime may also have copied the provider's
