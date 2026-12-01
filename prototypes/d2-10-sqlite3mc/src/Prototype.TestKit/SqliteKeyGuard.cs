@@ -83,9 +83,11 @@ public static class SqliteKeyGuard
 
         Directory.CreateDirectory(directory);
 
-        bool createdByThisCall = false;
         FileStream? reservation = null;
         SqliteConnection? connection = null;
+        // Set when this call is the one that legitimately creates the file (as opposed to opening an
+        // existing database), so the open can use ReadWriteCreate without weakening the existence check.
+        var createdByThisCall = false;
         var statements = new List<string>();
 
         try
@@ -102,8 +104,19 @@ public static class SqliteKeyGuard
                 throw new FileNotFoundException("The database to open does not exist.", fullPath);
             }
 
-            // Mode is ReadWrite, never ReadWriteCreate: an implicit create would defeat the reservation check.
-            var connectionString = BuildConnectionString(fullPath, SqliteOpenMode.ReadWrite);
+            // The reservation's job is done once it has atomically claimed the name: keeping the handle open
+            // while SQLite also opens the same path only invites sharing violations.
+            reservation?.Dispose();
+            reservation = null;
+
+            // The reservation above is what distinguishes "create" from "open": the file is ours and empty.
+            // So a createNew open may use ReadWriteCreate to let SQLite initialise it. An open of an
+            // existing database keeps ReadWrite, so a typo cannot silently create an empty database next to
+            // a real one. Without this distinction a created database stayed a 0-byte file that no later
+            // open could read ("The database to open does not exist" on every downstream test).
+            var connectionString = BuildConnectionString(
+                fullPath,
+                createdByThisCall ? SqliteOpenMode.ReadWriteCreate : SqliteOpenMode.ReadWrite);
             connection = new SqliteConnection(connectionString);
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
 

@@ -146,6 +146,32 @@ public sealed class I04_ControlledKeyInitialisation : PrototypeTestBase
     }
 
     [Fact]
+    public async Task CreateNew_ProducesAnInitialisedKeyedDatabase_NotAnEmptyFile()
+    {
+        // Regression guard for the first real test run: createNew reserved a file but opened it with
+        // ReadWrite, so the database was never initialised and stayed 0 bytes. Every later test then
+        // failed with "The database to open does not exist" even though the file existed.
+        using var workspace = new PrototypeWorkspace("i04-create-real");
+        var created = await workspace.OpenKeyedAsync(createNew: true);
+        using (created.Connection)
+        {
+            Assert.True(Sqlite3McNative.Scalar(created.Connection, "SELECT count(*) FROM sqlite_master") is not null);
+            Sqlite3McNative.Exec(created.Connection, "CREATE TABLE t(x TEXT NOT NULL);");
+            Sqlite3McNative.Exec(created.Connection, "INSERT INTO t VALUES ('synthetic');");
+        }
+
+        Assert.True(new FileInfo(workspace.MemoryDatabasePath).Length > 0, "the created database is empty");
+        Assert.False(FileScan.HasPlaintextSqliteHeader(workspace.MemoryDatabasePath));
+
+        // And it is a real keyed database: the same key reopens it and reads the row back.
+        var reopened = await workspace.OpenKeyedAsync();
+        using (reopened.Connection)
+        {
+            Assert.Equal("synthetic", Sqlite3McNative.Scalar(reopened.Connection, "SELECT x FROM t LIMIT 1"));
+        }
+    }
+
+    [Fact]
     public async Task OpenMissingDatabase_WithoutCreate_IsRefused_AndCreatesNothing()
     {
         using var workspace = new PrototypeWorkspace("i04-missing");

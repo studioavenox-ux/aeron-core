@@ -93,6 +93,19 @@
   </ItemGroup>
 
   <!--
+    The production migrations are embedded into THIS assembly under the exact logical name the runner
+    searches for ("Aeron.Infrastructure.Migrations.<file>.sql"). Links are compiled, not copied, so the
+    .sql files do not arrive with them: without this the runner throws "No embedded SQLite migrations
+    were found in Aeron.Infrastructure", which is exactly what the first real test run reported.
+    In production those resources live in Aeron.Infrastructure.dll; here they live in the harness.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="$(AERON_PRODUCTION_ROOT)/src/Aeron.Infrastructure/Migrations/*.sql"
+                      LogicalName="Aeron.Infrastructure.Migrations.%(Filename)%(Extension)"
+                      LinkBase="Production/Migrations" />
+  </ItemGroup>
+
+  <!--
     Record the exact production commit and the linked root as assembly metadata, so any result can be
     traced to the sources it actually compiled.
   -->
