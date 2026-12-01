@@ -172,7 +172,7 @@ public sealed class I14_BackupAndRestore : PrototypeTestBase
         {
             var backupPath = Path.Combine(workspace.Paths.BackupsDirectory, "foundation-pre-upgrade.db");
 
-            await using var destination = RawSqlite.OpenUnkeyedAsync(backupPath, SqliteOpenMode.ReadWriteCreate);
+            await using var destination = await RawSqlite.OpenUnkeyedAsync(backupPath, SqliteOpenMode.ReadWriteCreate);
             RawSqlite.Backup(source, destination);
         }
 
