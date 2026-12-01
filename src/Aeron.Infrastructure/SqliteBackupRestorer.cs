@@ -1,6 +1,8 @@
 using Microsoft.Data.Sqlite;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
 
 namespace Aeron.Infrastructure;
 
@@ -22,7 +24,7 @@ public sealed partial class SqliteBackupRestorer
     /// Replaces an existing Foundation database with a validated snapshot. The application
     /// must be stopped and all SQLite connections closed. Refuses WAL/journal sidecars and
     /// concurrent file handles rather than attempting recovery of a live database.
-    /// Only Windows is supported because the exclusion relies on Windows file sharing.
+    /// Only Windows x64 is supported because the exclusion relies on Windows file sharing.
     /// </summary>
     public async Task RestoreAsync(string backupPath, CancellationToken cancellationToken = default)
     {
@@ -56,7 +58,9 @@ public sealed partial class SqliteBackupRestorer
             await PrepareStageAsync(stage, cancellationToken).ConfigureAwait(false);
             // Keep the validated stage read-only until replacement, preventing a
             // same-user writer from changing it between validation and use.
-            using var stageLock = new FileStream(stage, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            using var stageLock = OpenStageForRename(stage);
+            if (stageLock.IsInvalid)
+                throw new Win32Exception(Marshal.GetLastPInvokeError(), "Unable to lock the restore stage.");
             await ValidateStageAsync(stage, cancellationToken).ConfigureAwait(false);
             EnsureNoSidecars(stage);
             cancellationToken.ThrowIfCancellationRequested();
@@ -66,10 +70,7 @@ public sealed partial class SqliteBackupRestorer
             using var destinationLock = new FileStream(destination, FileMode.Open, FileAccess.Read, FileShare.Delete);
             EnsureNoSidecars(destination);
             cancellationToken.ThrowIfCancellationRequested();
-            // MoveFileEx opens the source for rename, unlike ReplaceFile which
-            // requests write access and conflicts with the validated-stage lock.
-            if (!MoveFileEx(stage, destination, 0x1 | 0x8))
-                throw new Win32Exception(Marshal.GetLastPInvokeError(), "Atomic Foundation database replacement failed.");
+            RenameStage(stageLock, destination);
         }
         finally
         {
@@ -79,9 +80,41 @@ public sealed partial class SqliteBackupRestorer
         }
     }
 
-    [LibraryImport("kernel32.dll", EntryPoint = "MoveFileExW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    private static partial SafeFileHandle CreateFile(string path, uint access, uint share, IntPtr security,
+        uint creation, uint attributes, IntPtr template);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool MoveFileEx(string existingFile, string newFile, int flags);
+    private static partial bool SetFileInformationByHandle(SafeFileHandle file, int informationClass, IntPtr info, uint size);
+
+    private static SafeFileHandle OpenStageForRename(string stage) =>
+        // GENERIC_READ | DELETE; share read and delete, but never writes.
+        CreateFile(stage, 0x80010000, 0x00000005, IntPtr.Zero, 3, 0x80, IntPtr.Zero);
+
+    private static void RenameStage(SafeFileHandle stage, string destination)
+    {
+        if (IntPtr.Size != 8)
+            throw new PlatformNotSupportedException("Foundation restore requires Windows x64.");
+        // FILE_RENAME_INFO on x64: BOOLEAN ReplaceIfExists, aligned HANDLE,
+        // DWORD FileNameLength, followed by a non-terminated UTF-16 filename.
+        var name = Encoding.Unicode.GetBytes(destination);
+        var size = checked(20 + name.Length);
+        var info = Marshal.AllocHGlobal(size);
+        try
+        {
+            for (var i = 0; i < size; i++) Marshal.WriteByte(info, i, 0);
+            Marshal.WriteByte(info, 0, 1);
+            Marshal.WriteInt32(info, 16, name.Length);
+            Marshal.Copy(name, 0, IntPtr.Add(info, 20), name.Length);
+            if (!SetFileInformationByHandle(stage, 3, info, (uint)size))
+                throw new Win32Exception(Marshal.GetLastPInvokeError(), "Atomic Foundation database replacement failed.");
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(info);
+        }
+    }
 
     private static void EnsureNoSidecars(string path)
     {
