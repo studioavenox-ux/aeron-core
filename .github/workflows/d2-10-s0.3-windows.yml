@@ -126,18 +126,33 @@ jobs:
               Fail "fetched commit $pinned does not match the pin $productionRef" ''
             }
 
-            # Materialise the tree without touching the working checkout.
-            $archive = (git archive $pinned 2>&1 | Out-String)
-            if ($LASTEXITCODE -ne 0) { Fail "git archive failed for $pinned" $archive }
           }
           finally { Pop-Location }
 
-          git --git-dir $clone archive $pinned | tar -x -C $root
+          # Extract the pinned tree without touching the working checkout. Run inside the clone (a
+          # --git-dir pointing at the working tree, not its .git, yields an empty archive) and write to a
+          # file so git's and tar's exit codes are checked separately: in a pipeline only the last command
+          # sets $LASTEXITCODE, which is how an empty archive could previously look like success.
+          $archiveFile = Join-Path $env:RUNNER_TEMP 's0-3-production.tar'
+          Remove-Item -LiteralPath $archiveFile -Force -ErrorAction SilentlyContinue
+          Push-Location $clone
+          try {
+            $archiveLog = (git archive --format=tar --output=$archiveFile $pinned 2>&1 | Out-String)
+            if ($LASTEXITCODE -ne 0) { Fail "git archive failed for $pinned" $archiveLog }
+          }
+          finally { Pop-Location }
+
+          if (-not (Test-Path -LiteralPath $archiveFile) -or (Get-Item -LiteralPath $archiveFile).Length -eq 0) {
+            Fail "git archive produced no bytes for $pinned" ''
+          }
+
+          tar -xf $archiveFile -C $root
           if ($LASTEXITCODE -ne 0) { Fail "extracting the pinned tree failed" '' }
 
+          $extracted = @(Get-ChildItem -Path $root -Recurse -File).Count
           $memory = Join-Path $root 'src/Aeron.Infrastructure/Memory/Sqlite/SqliteMemoryStore.cs'
           if (-not (Test-Path -LiteralPath $memory)) {
-            Fail "the pinned ref '$pinned' does not contain the Phase 1 memory store" ''
+            Fail "the pinned ref '$pinned' does not contain the Phase 1 memory store ($extracted files extracted)" ''
           }
 
           Write-Host "::notice title=S0.3 production sources::commit=$pinned; Phase 1 memory store present"
