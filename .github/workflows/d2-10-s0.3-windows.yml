@@ -207,6 +207,30 @@ jobs:
           }
           Write-Host "::notice title=S0.3 layout::proto projects materialised under bin/s0-3/prototype; no .csproj added to the repository"
 
+      - name: Diagnose the prototype restore (always informative)
+        shell: pwsh
+        run: |
+          $project = 'bin/s0-3/prototype/Prototype.TestKit/Prototype.TestKit.csproj'
+          dotnet restore $project 2>&1 | Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP 's0-3-restore.log')
+          $assets = 'bin/s0-3/prototype/Prototype.TestKit/obj/project.assets.json'
+          if (-not (Test-Path -LiteralPath $assets)) {
+            Write-Host "::error title=S0.3 restore::project.assets.json was not produced; restore did not complete"
+            $tail = (Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 's0-3-restore.log') | Select-Object -Last 20) -join "`n"
+            Write-Host ("::error title=S0.3 restore tail::{0}" -f (($tail -replace '%','%25' -replace "`r",'%0D' -replace "`n",'%0A')))
+            exit 1
+          }
+          $json = Get-Content -LiteralPath $assets -Raw | ConvertFrom-Json
+          $targets = @($json.targets.PSObject.Properties | ForEach-Object { $_.Name })
+          $libraries = @($json.libraries.PSObject.Properties | ForEach-Object { $_.Name })
+          Write-Host ("::notice title=S0.3 restore targets::{0}" -f ($targets -join '; '))
+          Write-Host ("::notice title=S0.3 restore libraries::{0}" -f ($libraries -join '; '))
+          $sqlite = @($libraries | Where-Object { $_ -match 'Sqlite|SQLitePCLRaw' })
+          if ($sqlite.Count -eq 0) {
+            Write-Host "::error title=S0.3 restore::none of the SQLite packages resolved"
+          } else {
+            Write-Host ("::notice title=S0.3 sqlite packages::{0}" -f ($sqlite -join '; '))
+          }
+
       - name: Build the prototype (Release, warnings as errors)
         shell: pwsh
         run: |
@@ -217,9 +241,10 @@ jobs:
             # Compiler output is the only useful diagnosis and job logs are not always reachable, so emit
             # the errors themselves as annotations (chunked; GitHub truncates a step to about 10).
             # MSBuild colourises its output with ANSI escapes, which break a naive pattern match; drop them.
-            $clean = @(Get-Content -LiteralPath $log |
-              ForEach-Object { $_ -replace "\x1b\[[0-9;]*m", '' })
-            $errors = @($clean | Where-Object { $_ -match '(error|warning) [A-Z]+\d+' })
+            # Any ANSI escape sequence, not just colour: MSBuild mixes colour, cursor and reset codes.
+            $clean = @(Get-Content -LiteralPath $log | ForEach-Object { $_ -replace "\x1b\[[0-9;?]*[A-Za-z]", '' })
+            # Real compiler diagnostics carry a 'file.cs(line,col):' prefix. Match that, not the message text.
+            $errors = @($clean | Where-Object { $_ -match '\.cs\(\d+,\d+\)' })
             if ($errors.Count -eq 0) { $errors = @($clean | Select-Object -Last 80) }
             # Always keep the whole log for the evidence artifact: annotations are lossy.
             New-Item -ItemType Directory -Force -Path (Join-Path $env:RUNNER_TEMP 's0-3-evidence') | Out-Null
