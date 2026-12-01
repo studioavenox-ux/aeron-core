@@ -1,8 +1,8 @@
 // AERON D2-10 S0.3 prototype. NON-PRODUCTION.
 // I-13 reset and deletion, I-14 backup and restoration.
 
-using Aeron.Infrastructure;
 using Aeron.Infrastructure.Memory;
+using Aeron.Infrastructure;
 using Microsoft.Data.Sqlite;
 using Xunit;
 

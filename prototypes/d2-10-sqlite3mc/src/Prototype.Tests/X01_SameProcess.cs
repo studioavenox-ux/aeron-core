@@ -2,8 +2,10 @@
 // X-01: THE CRITICAL TEST. Encrypted SQLite3MC memory and the existing unkeyed foundation storage must
 // operate inside one application process, with one native SQLite library loaded.
 
-using Aeron.Infrastructure;
+using Aeron.Contracts;
+using Aeron.Infrastructure.Memory.Sqlite;
 using Aeron.Infrastructure.Memory;
+using Aeron.Infrastructure;
 using Aeron.Security;
 using Microsoft.Data.Sqlite;
 using Xunit;

@@ -2,9 +2,9 @@
 // Wires the real Phase 1 store, the real foundation storage factory, and this prototype's guard together.
 
 using Aeron.Contracts;
-using Aeron.Infrastructure;
-using Aeron.Infrastructure.Memory;
 using Aeron.Infrastructure.Memory.Sqlite;
+using Aeron.Infrastructure.Memory;
+using Aeron.Infrastructure;
 using Aeron.Security;
 using Microsoft.Data.Sqlite;
 

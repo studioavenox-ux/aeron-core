@@ -136,6 +136,21 @@ public static class Sqlite3McNative
             .ToArray();
     }
 
+    /// <summary>The provider the process is actually bound to, as SQLitePCL reports it.</summary>
+    public static string BoundProviderName() => SQLitePCL.raw.GetNativeLibraryName();
+
+    /// <summary>
+    /// Attempts to replace the bound provider with the stock bundled one and reports whether the binding
+    /// changed. It must not: SQLitePCL freezes its provider on first use. This is what makes a bundle's
+    /// Batteries_V2.Init() harmless under a running process.
+    /// </summary>
+    public static bool TryReplaceProvider()
+    {
+        var before = BoundProviderName();
+        SQLitePCL.raw.SetProvider(new SQLitePCL.SQLite3Provider_e_sqlite3());
+        return !string.Equals(before, BoundProviderName(), StringComparison.Ordinal);
+    }
+
     public static string Scalar(SqliteConnection connection, string sql)
     {
         ArgumentNullException.ThrowIfNull(connection);

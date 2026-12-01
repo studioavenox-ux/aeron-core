@@ -15,7 +15,7 @@ public sealed class I03_NativeProviderInitialisation : PrototypeTestBase
         var identity = Sqlite3McNative.Identity;
 
         Assert.Equal(Sqlite3McNative.ProviderLibraryName, identity.ProviderLibraryName);
-        Assert.Equal("e_sqlite3mc", SQLitePCL.raw.GetNativeLibraryName());
+        Assert.Equal("e_sqlite3mc", Sqlite3McNative.BoundProviderName());
         Assert.Equal(64, identity.Sha256.Length);
         Assert.True(File.Exists(identity.DllPath));
         Assert.Equal(Sqlite3McNative.Sha256File(identity.DllPath), identity.Sha256);
@@ -44,13 +44,10 @@ public sealed class I03_NativeProviderInitialisation : PrototypeTestBase
     [Fact]
     public void ProviderCannotBeReplaced_AfterFreeze()
     {
-        var before = SQLitePCL.raw.GetNativeLibraryName();
-
         // raw.SetProvider is a no-op once frozen. This is the reason a bundle's Batteries_V2.Init()
         // cannot change the engine under a running test.
-        SQLitePCL.raw.SetProvider(new SQLitePCL.SQLite3Provider_e_sqlite3());
-
-        Assert.Equal(before, SQLitePCL.raw.GetNativeLibraryName());
+        Assert.False(Sqlite3McNative.TryReplaceProvider(), "the bound provider was replaced after freeze");
+        Assert.Equal(Sqlite3McNative.ProviderLibraryName, Sqlite3McNative.BoundProviderName());
     }
 
     [Fact]
