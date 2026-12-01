@@ -50,6 +50,13 @@
   -->
   <ItemGroup>
     <Compile Include="$(AERON_PRODUCTION_ROOT)/src/Aeron.Contracts/**/*.cs" LinkBase="Production/Contracts" />
+    <!--
+      Aeron.Security is linked too. Production's RedactingLogger and SqliteDatabaseService depend on it
+      (RedactionFilter, IRedactionFilter); without it the linked foundation code cannot compile, and the
+      same-process probe could not use production logging. Security references Contracts only, so the
+      linked graph stays acyclic: Contracts <- Security <- Infrastructure.
+    -->
+    <Compile Include="$(AERON_PRODUCTION_ROOT)/src/Aeron.Security/**/*.cs" LinkBase="Production/Security" />
     <Compile Include="$(AERON_PRODUCTION_ROOT)/src/Aeron.Infrastructure/AppPaths.cs" LinkBase="Production/Infrastructure" />
     <Compile Include="$(AERON_PRODUCTION_ROOT)/src/Aeron.Infrastructure/WindowsAclHelper.cs" LinkBase="Production/Infrastructure" />
     <Compile Include="$(AERON_PRODUCTION_ROOT)/src/Aeron.Infrastructure/SystemServices.cs" LinkBase="Production/Infrastructure" />
