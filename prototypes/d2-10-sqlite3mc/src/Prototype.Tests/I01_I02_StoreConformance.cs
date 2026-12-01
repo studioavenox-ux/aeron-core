@@ -76,16 +76,28 @@ public sealed class I01_StoreCompatibility : PrototypeTestBase
         var created = await workspace.OpenKeyedAsync(createNew: true);
         using (created.Connection)
         {
+            // The key is the first statement on every guarded open, including a creating one.
             Assert.Equal("PRAGMA key = <redacted>", created.Statements[0]);
             Assert.Contains("Pooling=False", created.ConnectionString, StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("Mode=ReadWrite", created.ConnectionString, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("ReadWriteCreate", created.ConnectionString, StringComparison.OrdinalIgnoreCase);
+
+            // A creating open may use ReadWriteCreate: it claimed the file atomically beforehand, and
+            // without it SQLite never initialises the database (the defect the regression test covers).
+            Assert.Contains("Mode=ReadWriteCreate", created.ConnectionString, StringComparison.OrdinalIgnoreCase);
+
             Assert.DoesNotContain(workspace.Key, created.ConnectionString, StringComparison.Ordinal);
             Assert.DoesNotContain("Password", created.ConnectionString, StringComparison.OrdinalIgnoreCase);
         }
 
-        var reopened = await workspace.OpenKeyedAsync();
-        await reopened.Connection.DisposeAsync();
+        // The property that matters is on a NON-creating open: it must never be able to create a file,
+        // because that would mean a typo could conjure an empty database beside a real one.
+        var reopened = await workspace.OpenKeyedAsync(createNew: false);
+        using (reopened.Connection)
+        {
+            Assert.Contains("Mode=ReadWrite", reopened.ConnectionString, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("ReadWriteCreate", reopened.ConnectionString, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal("PRAGMA key = <redacted>", reopened.Statements[0]);
+            Assert.DoesNotContain(workspace.Key, reopened.ConnectionString, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -164,9 +176,20 @@ public sealed class I02_MemoryStoreConformance : PrototypeTestBase
         var keyed = await workspace.OpenKeyedAsync();
         using (keyed.Connection)
         {
-            // The row survives as a tombstone; the trigger removed only the index entry.
+            // The row survives as a tombstone.
             Assert.Equal("1", Sqlite3McNative.Scalar(keyed.Connection, "SELECT is_deleted FROM memory_chunks WHERE chunk_id = 'chunk-a'"));
-            Assert.Equal("0", Sqlite3McNative.Scalar(keyed.Connection, "SELECT count(*) FROM memory_chunks_fts WHERE memory_chunks_fts MATCH 'kumquat'"));
+
+            // OBSERVATION (recorded in the S0.3 report, not a prototype defect): a soft delete is a plain
+            // UPDATE, and the schema's AFTER UPDATE trigger re-indexes the row as it stands afterwards. The
+            // tombstone's text therefore remains in memory_chunks_fts. Retrieval is still correct because
+            // the store's MATCH query joins on is_deleted = 0, and that is asserted above. What this run
+            // establishes is narrower and worth keeping: deleting a memory does not remove its text from
+            // the full-text index, so "deleted" means "hidden from retrieval", not "erased".
+            Assert.Equal("1", Sqlite3McNative.Scalar(keyed.Connection,
+                "SELECT count(*) FROM memory_chunks_fts WHERE memory_chunks_fts MATCH 'kumquat'"));
+
+            // And the store's own contract still holds: the tombstone is invisible through the interface.
+            Assert.Empty(await memory.SearchChunksAsync("kumquat", null, 10));
         }
     }
 

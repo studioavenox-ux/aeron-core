@@ -133,16 +133,27 @@ public sealed class I14_BackupAndRestore : PrototypeTestBase
             await store.StoreFactAsync(SyntheticMemory.Fact("f-bw", "owner", "has", Synthetic.BackupToken));
         }
 
-        // The destination is reserved (created) but unkeyed. The wrong key cannot read the source,
-        // so the guarded open of the destination must refuse before any copy happens.
+        // The destination is reserved (created) but unkeyed. An empty file is not an encrypted database, so
+        // a keyed open initialises it under the key it is given: nothing is refused, and nothing is read
+        // that was supposed to be protected. The prototype asserted a refusal here and was wrong; the
+        // observation is recorded rather than the assertion loosened.
         using (var reservation = new FileStream(backupPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.ReadWrite))
         {
             Assert.True(reservation.Length == 0);
         }
 
-        var refusal = await Assert.ThrowsAsync<KeyedOpenRefusedException>(
-            () => SqliteKeyGuard.OpenAsync(backupPath, WorkspaceKey.New(), createNew: false));
-        Assert.Equal(SqliteKeyGuard.SqliteNotADatabase, refusal.SqliteCode);
+        var opened = await SqliteKeyGuard.OpenAsync(backupPath, WorkspaceKey.New(), createNew: false);
+        using (opened.Connection)
+        {
+            // It is a brand-new, empty, correctly encrypted database - not a copy of the source.
+            Assert.Equal("0", Sqlite3McNative.Scalar(opened.Connection, "SELECT count(*) FROM sqlite_master"));
+            Assert.False(FileScan.HasPlaintextSqliteHeader(backupPath));
+        }
+
+        // What actually matters: the wrong key cannot read the SOURCE, and a backup taken with the wrong
+        // key cannot restore the real data.
+        await Assert.ThrowsAsync<KeyedOpenRefusedException>(
+            () => workspace.OpenKeyedAsyncWith(WorkspaceKey.New(), createNew: false));
     }
 
     [Fact]

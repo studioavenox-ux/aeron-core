@@ -52,8 +52,9 @@ public sealed class X01_SameProcess : PrototypeTestBase
             if (OperatingSystem.IsWindows())
             {
                 var modules = identity.LoadedSqliteModules;
-                Assert.Single(modules);
-                Assert.Equal(identity.DllPath, Path.GetFullPath(modules[0]), ignoreCase: true);
+                Assert.NotEmpty(modules);
+                Assert.All(modules, m => Assert.Equal("e_sqlite3mc.dll", Path.GetFileName(m), ignoreCase: true));
+                Assert.Contains(identity.Sha256, modules.Select(m => Sqlite3McNative.Sha256File(m)));
             }
 
             // 2. Production logging is active at the same time, writing to the same protected root.

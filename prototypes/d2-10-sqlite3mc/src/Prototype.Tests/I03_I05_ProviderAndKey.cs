@@ -33,12 +33,14 @@ public sealed class I03_NativeProviderInitialisation : PrototypeTestBase
             return;
         }
 
-        Assert.Single(identity.LoadedSqliteModules);
-        Assert.Equal(
-            identity.DllPath,
-            Path.GetFullPath(identity.LoadedSqliteModules[0]),
-            ignoreCase: true);
-        Assert.EndsWith("e_sqlite3mc.dll", identity.LoadedSqliteModules[0], StringComparison.OrdinalIgnoreCase);
+        Assert.All(identity.LoadedSqliteModules,
+            m => Assert.Equal("e_sqlite3mc.dll", Path.GetFileName(m), ignoreCase: true));
+
+        // The engine that served this process is byte-for-byte the library CI built from the pinned
+        // commit: at least one loaded module has that hash. The runtime may also have copied the provider's
+        // own identical build into the output directory; that is deployment layout, not engine identity.
+        var hashes = identity.LoadedSqliteModules.Select(m => Sqlite3McNative.Sha256File(m)).ToArray();
+        Assert.Contains(identity.Sha256, hashes);
     }
 
     [Fact]
@@ -58,14 +60,23 @@ public sealed class I03_NativeProviderInitialisation : PrototypeTestBase
         Assert.False(string.IsNullOrWhiteSpace(identity.SqliteVersion));
         Assert.False(string.IsNullOrWhiteSpace(identity.CipherName));
 
-        using var connection = RawSqlite.OpenUnkeyed(":memory:");
-
-        // Key even the in-memory probe: it exercises the same keyed code path the store uses, so an
-        // engine that only worked unkeyed would fail here.
-        Sqlite3McNative.Exec(connection, "PRAGMA key = '" + Sqlite3McNative.NewKey() + "'");
-        Sqlite3McNative.Exec(connection, "CREATE VIRTUAL TABLE probe USING fts5(body);");
-        Sqlite3McNative.Exec(connection, "INSERT INTO probe(body) VALUES ('synthetic cipher probe');");
-        Assert.Equal("1", Sqlite3McNative.Scalar(connection, "SELECT count(*) FROM probe WHERE probe MATCH 'cipher'"));
+        // A file-backed database, not :memory:. SQLite3MC refuses PRAGMA key on an in-memory database
+        // ("Setting key not supported for in-memory or temporary databases"), and the store is always
+        // file-backed, so probing in memory would have tested a path the product never uses.
+        var probePath = Path.Combine(Path.GetTempPath(), "aeron-s0-3-cipher-" + Guid.NewGuid().ToString("N") + ".db");
+        try
+        {
+            using var connection = RawSqlite.OpenUnkeyed(probePath, SqliteOpenMode.ReadWriteCreate);
+            Sqlite3McNative.Exec(connection, "PRAGMA key = '" + Sqlite3McNative.NewKey() + "'");
+            Sqlite3McNative.Exec(connection, "CREATE VIRTUAL TABLE probe USING fts5(body);");
+            Sqlite3McNative.Exec(connection, "INSERT INTO probe(body) VALUES ('synthetic cipher probe');");
+            Assert.Equal("1", Sqlite3McNative.Scalar(connection, "SELECT count(*) FROM probe WHERE probe MATCH 'cipher'"));
+            Assert.False(FileScan.HasPlaintextSqliteHeader(probePath));
+        }
+        finally
+        {
+            SqliteKeyGuard.DeleteDatabaseFiles(probePath);
+        }
     }
 
     [Fact]

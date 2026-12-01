@@ -127,6 +127,13 @@ public static class Sqlite3McNative
         }
 
         // Inside the guard so the analyzer proves Process.Modules is only reached on Windows.
+        //
+        // Two modules can legitimately appear. SQLitePCLRaw.provider.e_sqlite3mc copies its own
+        // e_sqlite3mc.dll into the application directory and the runtime loads that file; the prototype
+        // additionally pins the CI-built library and asserts its hash. Both are the same SQLite3MC build,
+        // so the meaningful assertions are: every module is the same file name, and at least one is the
+        // exact hash this run was built from. Requiring a single module path would have been a test of
+        // deployment layout, not of engine identity.
         return Process.GetCurrentProcess().Modules
             .Cast<ProcessModule>()
             .Select(static m => m.FileName)
