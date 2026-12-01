@@ -1,9 +1,4 @@
 using Microsoft.Data.Sqlite;
-using System.ComponentModel;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Security.Cryptography;
-using Microsoft.Win32.SafeHandles;
 
 namespace Aeron.Infrastructure;
 
@@ -11,7 +6,7 @@ namespace Aeron.Infrastructure;
 /// Offline restoration of the existing plaintext Foundation pre-migration snapshots.
 /// This does not restore memory or implement encryption or key recovery.
 /// </summary>
-public sealed partial class SqliteBackupRestorer
+public sealed class SqliteBackupRestorer
 {
     private readonly SqliteConnectionFactory _factory;
 
@@ -25,7 +20,7 @@ public sealed partial class SqliteBackupRestorer
     /// Replaces an existing Foundation database with a validated snapshot. The application
     /// must be stopped and all SQLite connections closed. Refuses WAL/journal sidecars and
     /// concurrent file handles rather than attempting recovery of a live database.
-    /// Only Windows x64 is supported because the exclusion relies on Windows file sharing.
+    /// Only Windows is supported because the exclusion relies on Windows file sharing.
     /// </summary>
     public async Task RestoreAsync(string backupPath, CancellationToken cancellationToken = default)
     {
@@ -57,24 +52,13 @@ public sealed partial class SqliteBackupRestorer
 
             WindowsAclHelper.SecureFile(stage);
             await PrepareStageAsync(stage, cancellationToken).ConfigureAwait(false);
-            // SQLite does not share DELETE access on its read-only handle. First
-            // validate while denying writes, then reacquire a rename-capable handle
-            // and compare the exact bytes before using it.
-            byte[] validatedHash;
-            await using (var validationLock = new FileStream(stage, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+            // Block writes while SQLite validates the staged snapshot. Windows
+            // ReplaceFile cannot replace it while this validation handle is open.
+            using (var validationLock = new FileStream(stage, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
             {
                 await ValidateStageAsync(stage, cancellationToken).ConfigureAwait(false);
                 EnsureNoSidecars(stage);
-                validatedHash = await SHA256.HashDataAsync(validationLock, cancellationToken).ConfigureAwait(false);
             }
-            using var stageLock = OpenStageForRename(stage);
-            if (stageLock.IsInvalid)
-                throw new Win32Exception(Marshal.GetLastPInvokeError(), "Unable to lock the restore stage.");
-            using var stageStream = new FileStream(stageLock, FileAccess.Read);
-            var renameHash = await SHA256.HashDataAsync(stageStream, cancellationToken).ConfigureAwait(false);
-            if (!CryptographicOperations.FixedTimeEquals(validatedHash, renameHash))
-                throw new InvalidDataException("The validated restore stage changed before replacement.");
-            EnsureNoSidecars(stage);
             cancellationToken.ThrowIfCancellationRequested();
 
             // FileShare.Delete allows this process to replace the file, while excluding
@@ -82,51 +66,13 @@ public sealed partial class SqliteBackupRestorer
             using var destinationLock = new FileStream(destination, FileMode.Open, FileAccess.Read, FileShare.Delete);
             EnsureNoSidecars(destination);
             cancellationToken.ThrowIfCancellationRequested();
-            RenameStage(stageLock, destination);
+            File.Replace(stage, destination, destinationBackupFileName: null);
         }
         finally
         {
             // Never silently report success if staging cleanup fails.
             foreach (var suffix in new[] { "", "-wal", "-shm", "-journal" })
                 File.Delete(stage + suffix);
-        }
-    }
-
-    [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-    private static partial SafeFileHandle CreateFile(string path, uint access, uint share, IntPtr security,
-        uint creation, uint attributes, IntPtr template);
-
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool SetFileInformationByHandle(SafeFileHandle file, int informationClass, IntPtr info, uint size);
-
-    private static SafeFileHandle OpenStageForRename(string stage) =>
-        // GENERIC_READ | DELETE; share read and delete, but never writes.
-        CreateFile(stage, 0x80010000, 0x00000005, IntPtr.Zero, 3, 0x80, IntPtr.Zero);
-
-    private static void RenameStage(SafeFileHandle stage, string destination)
-    {
-        if (IntPtr.Size != 8)
-            throw new PlatformNotSupportedException("Foundation restore requires Windows x64.");
-        // FILE_RENAME_INFO_EX on x64: DWORD Flags, aligned HANDLE,
-        // DWORD FileNameLength, followed by a non-terminated UTF-16 filename.
-        var name = Encoding.Unicode.GetBytes(destination);
-        var size = checked(20 + name.Length);
-        var info = Marshal.AllocHGlobal(size);
-        try
-        {
-            for (var i = 0; i < size; i++) Marshal.WriteByte(info, i, 0);
-            // Replace the existing file using POSIX semantics while its exclusive
-            // read handle is held; other readers/writers remain excluded.
-            Marshal.WriteInt32(info, 0, 0x1 | 0x2);
-            Marshal.WriteInt32(info, 16, name.Length);
-            Marshal.Copy(name, 0, IntPtr.Add(info, 20), name.Length);
-            if (!SetFileInformationByHandle(stage, 22, info, (uint)size))
-                throw new Win32Exception(Marshal.GetLastPInvokeError());
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(info);
         }
     }
 
