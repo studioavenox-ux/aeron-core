@@ -39,9 +39,25 @@
     bundle's Batteries_V2.Init() would install the stock, unencrypted provider.
   -->
   <ItemGroup>
-    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.15" PrivateAssets="all" />
+    <!--
+      Microsoft.Data.Sqlite.Core is shared with the test project on purpose. Prototype helper types expose
+      SqliteConnection in their public signatures, so the assembly must flow to the consumer; with
+      PrivateAssets="all" the test project failed with "The type 'SqliteConnection' is defined in an
+      assembly that is not referenced". This is an internal, non-packable prototype pair, not a
+      distributable library, so flowing a dependency to its own test project is the intended behaviour.
+    -->
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.15" />
+    <!--
+      The raw provider packages stay private: they exist to make THIS library bind SQLite3MC, and no
+      consumer should inherit a native provider choice transitively from a prototype.
+    -->
     <PackageReference Include="SQLitePCLRaw.core" Version="2.1.13" PrivateAssets="all" />
     <PackageReference Include="SQLitePCLRaw.provider.e_sqlite3mc" Version="2.1.11" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- Prototype helpers (RawSqlite and friends) are used by the test project. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Aeron.Prototypes.D210.Tests" />
   </ItemGroup>
 
   <!--

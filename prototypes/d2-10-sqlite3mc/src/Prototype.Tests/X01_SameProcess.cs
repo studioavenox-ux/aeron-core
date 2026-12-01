@@ -5,6 +5,7 @@
 using Aeron.Infrastructure;
 using Aeron.Infrastructure.Memory;
 using Aeron.Security;
+using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace Aeron.Prototypes.D210.Tests;
@@ -56,7 +57,7 @@ public sealed class X01_SameProcess : PrototypeTestBase
             // 2. Production logging is active at the same time, writing to the same protected root.
             using (var logger = new RedactingLogger(workspace.Paths, new RedactionFilter(), SystemClock.Instance))
             {
-                logger.LogInfo("X01", "S0.3: foundation and encrypted memory share this process.");
+                logger.Log(AeronLogLevel.Information, "X01", "S0.3: foundation and encrypted memory share this process.");
                 logger.Flush();
                 Assert.True(File.Exists(workspace.Paths.ActiveLogFilePath));
             }
@@ -87,7 +88,7 @@ public sealed class X01_SameProcess : PrototypeTestBase
 
             // 7. Closing memory does not disturb foundation storage, and vice versa.
             var memoryPath = workspace.MemoryDatabasePath;
-            await memory.DisposeAsync();
+            memory.Dispose();
             memory = null;
 
             Assert.Equal(1, await FoundationStorage.CountJournalRowsAsync(foundation));
@@ -106,7 +107,7 @@ public sealed class X01_SameProcess : PrototypeTestBase
         {
             if (memory is not null)
             {
-                await memory.DisposeAsync();
+                memory.Dispose();
             }
         }
     }
@@ -129,9 +130,7 @@ public sealed class X01_SameProcess : PrototypeTestBase
         Assert.Equal(1, await FoundationStorage.CountJournalRowsUnkeyedAsync(workspace.FoundationDatabasePath));
 
         // And the memory database remains unreadable without its key.
-        var connectionString = SqliteKeyGuard.BuildConnectionString(workspace.MemoryDatabasePath, SqliteOpenMode.ReadWrite);
-        using var plain = new SqliteConnection(connectionString);
-        plain.Open();
+        using var plain = RawSqlite.OpenUnkeyed(workspace.MemoryDatabasePath);
         Assert.ThrowsAny<SqliteException>(() => Sqlite3McNative.Scalar(plain, "SELECT count(*) FROM memory_facts"));
     }
 

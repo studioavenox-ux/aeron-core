@@ -1,6 +1,7 @@
 // AERON D2-10 S0.3 prototype. NON-PRODUCTION.
 // I-03 native provider initialisation, I-04 controlled PRAGMA key, I-05 Microsoft.Data.Sqlite 10.0.15.
 
+using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace Aeron.Prototypes.D210.Tests;
@@ -60,8 +61,7 @@ public sealed class I03_NativeProviderInitialisation : PrototypeTestBase
         Assert.False(string.IsNullOrWhiteSpace(identity.SqliteVersion));
         Assert.False(string.IsNullOrWhiteSpace(identity.CipherName));
 
-        using var connection = new SqliteConnection("Data Source=:memory:");
-        connection.Open();
+        using var connection = RawSqlite.OpenUnkeyed(":memory:");
 
         // Key even the in-memory probe: it exercises the same keyed code path the store uses, so an
         // engine that only worked unkeyed would fail here.
@@ -168,36 +168,25 @@ public sealed class I05_ManagedProviderCompatibility : PrototypeTestBase
     [Fact]
     public void MicrosoftDataSqlite_IsExactly10_0_15()
     {
-        var version = typeof(SqliteConnection).Assembly.GetName().Version;
-        Assert.NotNull(version);
-        Assert.Equal("10.0.15", version!.ToString(3));
+        Assert.Equal("10.0.15", RawSqlite.ManagedProviderVersion());
     }
 
     [Fact]
     public void PasswordKeyword_Works_WhenTheProviderIsEncryptionCapable()
     {
         using var workspace = new PrototypeWorkspace("i05-password");
-        var path = workspace.MemoryDatabasePath;
         var key = workspace.Key;
 
-        var create = new SqliteConnectionStringBuilder
+        using (var connection = RawSqlite.OpenWithManagedPassword(
+            workspace.MemoryDatabasePath, key, SqliteOpenMode.ReadWriteCreate, pool: false))
         {
-            DataSource = path,
-            Mode = SqliteOpenMode.ReadWriteCreate,
-            Password = key,
-            Pooling = false,
-        }.ToString();
-
-        using (var connection = new SqliteConnection(create))
-        {
-            connection.Open();
             Sqlite3McNative.Exec(connection, "CREATE TABLE t(x TEXT NOT NULL);");
             Sqlite3McNative.Exec(connection, "INSERT INTO t VALUES ('synthetic password keyword');");
         }
 
         // Same criterion as S0.2 S-05c: create, close, reopen, read back. Nothing relaxed.
-        using var reopened = new SqliteConnection(create);
-        reopened.Open();
+        using var reopened = RawSqlite.OpenWithManagedPassword(
+            workspace.MemoryDatabasePath, key, SqliteOpenMode.ReadWrite, pool: false);
         Assert.Equal("synthetic password keyword", Sqlite3McNative.Scalar(reopened, "SELECT x FROM t LIMIT 1"));
     }
 
@@ -205,30 +194,16 @@ public sealed class I05_ManagedProviderCompatibility : PrototypeTestBase
     public async Task WrongPasswordKeyword_IsRefused()
     {
         using var workspace = new PrototypeWorkspace("i05-password-wrong");
-        var path = workspace.MemoryDatabasePath;
 
         using (var store = await workspace.NewMemoryFactory().CreateStoreAsync())
         {
             await store.StoreFactAsync(SyntheticMemory.Fact("f-pw", "owner", "hides", Synthetic.MemoryToken));
         }
 
-        var wrong = new SqliteConnectionStringBuilder
-        {
-            DataSource = path,
-            Mode = SqliteOpenMode.ReadWrite,
-            Password = WorkspaceKey.New(),
-            Pooling = false,
-        }.ToString();
-
-        using var connection = new SqliteConnection(wrong);
-        var failure = Assert.ThrowsAny<SqliteException>(() =>
-        {
-            connection.Open();
-            // Microsoft.Data.Sqlite issues PRAGMA key and then forces decryption; assert the outcome by
-            // reading a page too, so this test cannot pass merely because open is lazy.
-            Sqlite3McNative.Scalar(connection, "SELECT count(*) FROM memory_facts");
-        });
-        Assert.Equal(SqliteKeyGuard.SqliteNotADatabase, failure.SqliteErrorCode);
+        var refusal = Assert.Throws<SqliteException>(() =>
+            RawSqlite.OpenWithManagedPassword(
+                workspace.MemoryDatabasePath, WorkspaceKey.New(), SqliteOpenMode.ReadWrite, pool: false));
+        Assert.Equal(SqliteKeyGuard.SqliteNotADatabase, refusal.SqliteErrorCode);
     }
 
     [Fact]
@@ -240,12 +215,11 @@ public sealed class I05_ManagedProviderCompatibility : PrototypeTestBase
             await store.StoreFactAsync(SyntheticMemory.Fact("f-wrong", "owner", "has", Synthetic.MemoryToken));
         }
 
-        var connectionString = SqliteKeyGuard.BuildConnectionString(workspace.MemoryDatabasePath, SqliteOpenMode.ReadWrite);
-        using var connection = new SqliteConnection(connectionString);
-        connection.Open();
+        using var connection = RawSqlite.OpenUnkeyed(workspace.MemoryDatabasePath);
         Sqlite3McNative.Exec(connection, "PRAGMA key = '" + WorkspaceKey.New() + "'");
 
-        Assert.ThrowsAny<SqliteException>(() => Sqlite3McNative.Scalar(connection, "SELECT count(*) FROM memory_facts"));
+        Assert.ThrowsAny<SqliteException>(
+            () => Sqlite3McNative.Scalar(connection, "SELECT count(*) FROM memory_facts"));
     }
 }
 

@@ -2,6 +2,7 @@
 // I-09 reopen, I-10 wrong key, I-11 pooling, I-12 concurrency.
 
 using Aeron.Infrastructure.Memory;
+using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace Aeron.Prototypes.D210.Tests;
@@ -106,8 +107,7 @@ public sealed class I11_ConnectionPooling : PrototypeTestBase
         var created = await workspace.OpenKeyedAsync(createNew: true);
         using (created.Connection)
         {
-            var builder = new SqliteConnectionStringBuilder(created.ConnectionString);
-            Assert.False(builder.Pooling);
+            Assert.False(RawSqlite.PoolingEnabled(created.ConnectionString));
         }
     }
 

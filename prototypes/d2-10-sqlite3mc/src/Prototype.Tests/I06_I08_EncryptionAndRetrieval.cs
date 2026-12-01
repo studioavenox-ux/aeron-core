@@ -2,6 +2,7 @@
 // I-06 encryption evidence, I-07 retrieval, I-08 FTS5 search.
 
 using Aeron.Infrastructure.Memory;
+using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace Aeron.Prototypes.D210.Tests;
@@ -63,11 +64,7 @@ public sealed class I06_EncryptedMemoryCreation : PrototypeTestBase
         }
 
         // A plain sqlite3 open (no PRAGMA key) must not read this database.
-        var connectionString = SqliteKeyGuard.BuildConnectionString(
-            workspace.MemoryDatabasePath, SqliteOpenMode.ReadWrite);
-
-        using var connection = new SqliteConnection(connectionString);
-        connection.Open();
+        using var connection = RawSqlite.OpenUnkeyed(workspace.MemoryDatabasePath);
         var failure = Assert.ThrowsAny<SqliteException>(
             () => Sqlite3McNative.Scalar(connection, "SELECT count(*) FROM memory_facts"));
         Assert.Equal(SqliteKeyGuard.SqliteNotADatabase, failure.SqliteErrorCode);
@@ -174,9 +171,8 @@ public sealed class I08_Fts5Search : PrototypeTestBase
         using var workspace = new PrototypeWorkspace("i08-module");
 
         // Compile option, not a pragma guess: the running engine must have been built with FTS5.
-        using (var probe = new SqliteConnection("Data Source=:memory:"))
+        using (var probe = RawSqlite.OpenUnkeyed(":memory:"))
         {
-            probe.Open();
             Assert.Equal("1", Sqlite3McNative.Scalar(probe, "SELECT sqlite_compileoption_used('ENABLE_FTS5')"));
         }
 

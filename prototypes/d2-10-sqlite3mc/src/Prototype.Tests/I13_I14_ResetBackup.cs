@@ -3,6 +3,7 @@
 
 using Aeron.Infrastructure;
 using Aeron.Infrastructure.Memory;
+using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace Aeron.Prototypes.D210.Tests;
@@ -102,8 +103,8 @@ public sealed class I14_BackupAndRestore : PrototypeTestBase
             var destination = await SqliteKeyGuard.OpenAsync(backupPath, workspace.Key, createNew: false);
             using (destination.Connection)
             {
-                using var backup = new SqliteConnection(source.ConnectionString);
-                source.Connection.BackupDatabase(backup);
+                // SQLite's online backup API, into an already-keyed destination: the bytes stay encrypted.
+                RawSqlite.Backup(source.Connection, destination.Connection);
             }
         }
 
@@ -155,7 +156,11 @@ public sealed class I14_BackupAndRestore : PrototypeTestBase
         var factory = new SqliteConnectionFactory(workspace.Paths);
         var runner = new SqliteMigrationRunner(factory, SystemClock.Instance);
 
+        // MigrateAsync returns Task<int> (applied count), so the original assertion stands. The ledger is
+        // checked as well: a non-zero return that did not actually persist would be a broken migration.
         Assert.True(await runner.MigrateAsync() > 0, "the first migration must have been applied");
+        Assert.True(await FoundationStorage.CountAppliedMigrationsAsync(factory) > 0,
+            "the migration ledger must contain the applied migration");
 
         using var memory = await workspace.NewMemoryFactory().CreateStoreAsync();
         await memory.StoreFactAsync(SyntheticMemory.Fact("f-foundation-backup", "owner", "has", Synthetic.MemoryToken));
@@ -166,16 +171,9 @@ public sealed class I14_BackupAndRestore : PrototypeTestBase
         await using (var source = await factory.OpenConnectionAsync())
         {
             var backupPath = Path.Combine(workspace.Paths.BackupsDirectory, "foundation-pre-upgrade.db");
-            var backupConnectionString = new SqliteConnectionStringBuilder
-            {
-                DataSource = backupPath,
-                Mode = SqliteOpenMode.ReadWriteCreate,
-                Pooling = false,
-            }.ToString();
 
-            await using var destination = new SqliteConnection(backupConnectionString);
-            await destination.OpenAsync();
-            source.BackupDatabase(destination);
+            await using var destination = RawSqlite.OpenUnkeyedAsync(backupPath, SqliteOpenMode.ReadWriteCreate);
+            RawSqlite.Backup(source, destination);
         }
 
         var backups = Directory.GetFiles(workspace.Paths.BackupsDirectory, "foundation-pre-upgrade.db");
