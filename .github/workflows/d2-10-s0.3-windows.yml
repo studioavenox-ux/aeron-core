@@ -194,8 +194,22 @@ jobs:
       - name: Build the prototype (Release, warnings as errors)
         shell: pwsh
         run: |
-          dotnet build bin/s0-3/prototype/Prototype.Tests/Prototype.Tests.csproj -c Release -warnaserror
-          if ($LASTEXITCODE -ne 0) { throw "Prototype build failed." }
+          $log = Join-Path $env:RUNNER_TEMP 's0-3-build.log'
+          dotnet build bin/s0-3/prototype/Prototype.Tests/Prototype.Tests.csproj -c Release -warnaserror 2>&1 |
+            Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) {
+            # Compiler output is the only useful diagnosis and job logs are not always reachable, so emit
+            # the errors themselves as annotations (chunked; GitHub truncates a step to about 10).
+            $errors = @(Get-Content -LiteralPath $log | Where-Object { $_ -match '(error|warning) [A-Z]+\d+' })
+            if ($errors.Count -eq 0) { $errors = @(Get-Content -LiteralPath $log | Select-Object -Last 60) }
+            $text = ($errors -join "`n")
+            for ($i = 0; $i -lt [Math]::Ceiling($text.Length / 3000); $i++) {
+              $chunk = $text.Substring($i * 3000, [Math]::Min(3000, $text.Length - $i * 3000))
+              $escaped = ($chunk -replace '%', '%25' -replace "`r", '%0D' -replace "`n", '%0A')
+              Write-Host ("::error title=S0.3 build {0}/{1}::{2}" -f ($i + 1), [Math]::Ceiling($text.Length / 3000), $escaped)
+            }
+            throw "Prototype build failed."
+          }
 
       - name: Run the S0.3 integration suite
         shell: pwsh
@@ -203,9 +217,19 @@ jobs:
           $env:AERON_S0_3_NATIVE_DLL = "$env:RUNNER_TEMP/s0-3-native/e_sqlite3.dll"
           $results = Join-Path $env:RUNNER_TEMP 's0-3-results'
           New-Item -ItemType Directory -Force -Path $results | Out-Null
+          $log = Join-Path $env:RUNNER_TEMP 's0-3-test.log'
           dotnet test bin/s0-3/prototype/Prototype.Tests/Prototype.Tests.csproj -c Release --no-build `
-            --logger "trx" --results-directory $results --verbosity normal
+            --logger "trx" --results-directory $results --verbosity normal 2>&1 | Tee-Object -FilePath $log
           $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            $failures = @(Get-Content -LiteralPath $log | Where-Object { $_ -match 'Failed |Error Message' } | Select-Object -First 80)
+            $text = ($failures -join "`n")
+            for ($i = 0; $i -lt [Math]::Ceiling([Math]::Max($text.Length,1) / 3000); $i++) {
+              $chunk = $text.Substring($i * 3000, [Math]::Min(3000, $text.Length - $i * 3000))
+              $escaped = ($chunk -replace '%', '%25' -replace "`r", '%0D' -replace "`n", '%0A')
+              Write-Host ("::error title=S0.3 test failures {0}::{1}" -f ($i + 1), $escaped)
+            }
+          }
           if ($code -ne 0) {
             Write-Host "::error title=S0.3 suite::test run returned $code"
           }
