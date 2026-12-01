@@ -108,7 +108,7 @@ public sealed partial class SqliteBackupRestorer
     {
         if (IntPtr.Size != 8)
             throw new PlatformNotSupportedException("Foundation restore requires Windows x64.");
-        // FILE_RENAME_INFO on x64: BOOLEAN ReplaceIfExists, aligned HANDLE,
+        // FILE_RENAME_INFO_EX on x64: DWORD Flags, aligned HANDLE,
         // DWORD FileNameLength, followed by a non-terminated UTF-16 filename.
         var name = Encoding.Unicode.GetBytes(destination);
         var size = checked(20 + name.Length);
@@ -116,11 +116,13 @@ public sealed partial class SqliteBackupRestorer
         try
         {
             for (var i = 0; i < size; i++) Marshal.WriteByte(info, i, 0);
-            Marshal.WriteByte(info, 0, 1);
+            // Replace the existing file using POSIX semantics while its exclusive
+            // read handle is held; other readers/writers remain excluded.
+            Marshal.WriteInt32(info, 0, 0x1 | 0x2);
             Marshal.WriteInt32(info, 16, name.Length);
             Marshal.Copy(name, 0, IntPtr.Add(info, 20), name.Length);
-            if (!SetFileInformationByHandle(stage, 3, info, (uint)size))
-                throw new Win32Exception(Marshal.GetLastPInvokeError(), "Atomic Foundation database replacement failed.");
+            if (!SetFileInformationByHandle(stage, 22, info, (uint)size))
+                throw new Win32Exception(Marshal.GetLastPInvokeError());
         }
         finally
         {
