@@ -33,14 +33,12 @@ public sealed class I03_NativeProviderInitialisation : PrototypeTestBase
             return;
         }
 
-        Assert.All(identity.LoadedSqliteModules,
-            m => Assert.Contains("e_sqlite3mc", Path.GetFileName(m), StringComparison.OrdinalIgnoreCase));
-
-        // The engine that served this process is byte-for-byte the library CI built from the pinned
-        // commit: at least one loaded module has that hash. The runtime may also have copied the provider's
-        // own identical build into the output directory; that is deployment layout, not engine identity.
-        var hashes = identity.LoadedSqliteModules.Select(m => Sqlite3McNative.Sha256File(m)).ToArray();
-        Assert.Contains(identity.Sha256, hashes);
+        // Exactly one native SQLite engine is loaded, and it is the exact file this run built from the
+        // pinned SQLite3MC commit. The build artifact is named e_sqlite3.dll (SQLite3MC's output name);
+        // e_sqlite3mc is the managed provider's registration name, not a file name.
+        var engine = Assert.Single(identity.LoadedSqliteModules);
+        Assert.Equal(Path.GetFileName(identity.DllPath), Path.GetFileName(engine), ignoreCase: true);
+        Assert.Equal(identity.Sha256, Sqlite3McNative.Sha256File(engine));
     }
 
     [Fact]

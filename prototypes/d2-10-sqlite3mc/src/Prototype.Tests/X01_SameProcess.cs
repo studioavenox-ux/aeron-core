@@ -51,10 +51,10 @@ public sealed class X01_SameProcess : PrototypeTestBase
             var identity = Sqlite3McNative.Identity;
             if (OperatingSystem.IsWindows())
             {
+                // One native engine for the whole process, and it is the pinned SQLite3MC build.
                 var modules = identity.LoadedSqliteModules;
-                Assert.NotEmpty(modules);
-                Assert.All(modules, m => Assert.Contains("e_sqlite3mc", Path.GetFileName(m), StringComparison.OrdinalIgnoreCase));
-                Assert.Contains(identity.Sha256, modules.Select(m => Sqlite3McNative.Sha256File(m)));
+                var engine = Assert.Single(modules);
+                Assert.Equal(identity.Sha256, Sqlite3McNative.Sha256File(engine));
             }
 
             // 2. Production logging is active at the same time, writing to the same protected root.
