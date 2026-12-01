@@ -48,11 +48,17 @@
     -->
     <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.15" />
     <!--
-      The raw provider packages stay private: they exist to make THIS library bind SQLite3MC, and no
-      consumer should inherit a native provider choice transitively from a prototype.
+      The provider packages are shared too, for a reason that is easy to get wrong: PrivateAssets="all"
+      removes them from the consuming test project's output, and the provider is loaded BY NAME at
+      runtime (SQLitePCLRaw.provider.e_sqlite3mc). The build succeeded and every test then failed with
+      FileNotFoundException for that assembly. Compile-time and run-time visibility are separate
+      questions, and this prototype needs both.
+
+      None of this leaks outside the prototype: the projects are not packable, live outside the
+      solution, and are copied into bin/ to be built. Nothing in AERON references them.
     -->
-    <PackageReference Include="SQLitePCLRaw.core" Version="2.1.13" PrivateAssets="all" />
-    <PackageReference Include="SQLitePCLRaw.provider.e_sqlite3mc" Version="2.1.11" PrivateAssets="all" />
+    <PackageReference Include="SQLitePCLRaw.core" Version="2.1.13" />
+    <PackageReference Include="SQLitePCLRaw.provider.e_sqlite3mc" Version="2.1.11" />
   </ItemGroup>
 
   <!-- Prototype helpers (RawSqlite and friends) are used by the test project. -->

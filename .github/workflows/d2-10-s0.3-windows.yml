@@ -269,6 +269,11 @@ jobs:
           dotnet test bin/s0-3/prototype/Prototype.Tests/Prototype.Tests.csproj -c Release --no-build `
             --logger "trx" --results-directory $results --verbosity normal 2>&1 | Tee-Object -FilePath $log
           $code = $LASTEXITCODE
+          # Always annotate the headline result, so a genuine pass and a silent no-op test run are
+          # distinguishable from the check-runs API alone.
+          $summary = @(Get-Content -LiteralPath $log | Where-Object { $_ -match '^(Passed!|Failed!|Skipped!)' } | Select-Object -Last 2)
+          $counts  = @(Get-Content -LiteralPath $log | Where-Object { $_ -match '^\s+(Total|Passed|Failed|Skipped):\s+\d+' } | Select-Object -Last 4)
+          Write-Host ("::notice title=S0.3 suite result::{0}" -f (($summary + $counts) -join ' | ' -replace '[%\r\n]',' '))
           if ($code -ne 0) {
             $failures = @(Get-Content -LiteralPath $log | Where-Object { $_ -match 'Failed |Error Message' } | Select-Object -First 80)
             $text = ($failures -join "`n")
