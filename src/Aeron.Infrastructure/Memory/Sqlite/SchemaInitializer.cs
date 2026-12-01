@@ -83,42 +83,6 @@ public static class SchemaInitializer
         )
         """,
 
-        // ── FTS5 index for BM25 chunk retrieval ─────────────────────
-        """
-        CREATE VIRTUAL TABLE IF NOT EXISTS memory_chunks_fts USING fts5(
-            text,
-            content='memory_chunks',
-            content_rowid='rowid'
-        )
-        """,
-
-        // ── Triggers to keep FTS index in sync ──────────────────────
-        """
-        CREATE TRIGGER IF NOT EXISTS memory_chunks_ai
-            AFTER INSERT ON memory_chunks BEGIN
-            INSERT INTO memory_chunks_fts(rowid, text)
-                VALUES (new.rowid, new.text);
-        END
-        """,
-
-        """
-        CREATE TRIGGER IF NOT EXISTS memory_chunks_ad
-            AFTER DELETE ON memory_chunks BEGIN
-            INSERT INTO memory_chunks_fts(memory_chunks_fts, rowid, text)
-                VALUES ('delete', old.rowid, old.text);
-        END
-        """,
-
-        """
-        CREATE TRIGGER IF NOT EXISTS memory_chunks_au
-            AFTER UPDATE ON memory_chunks BEGIN
-            INSERT INTO memory_chunks_fts(memory_chunks_fts, rowid, text)
-                VALUES ('delete', old.rowid, old.text);
-            INSERT INTO memory_chunks_fts(rowid, text)
-                VALUES (new.rowid, new.text);
-        END
-        """,
-
         // ── Profile Cards ────────────────────────────────────────────
         // Lightweight identity cards for the user ("me") and other
         // people they mention (wife, son, coworker, etc.).
@@ -258,6 +222,8 @@ public static class SchemaInitializer
             await cmd.ExecuteNonQueryAsync(ct);
         }
 
+        await EnsureChunkIndexAsync(connection, ct);
+
         // Apply migrations (idempotent — ignores "duplicate column" errors)
         foreach (var migration in Migrations)
         {
@@ -281,4 +247,45 @@ public static class SchemaInitializer
             await cmd.ExecuteNonQueryAsync(ct);
         }
     }
+    // Upgrade the old external-content index atomically; the filtered view ensures
+    // rebuild and integrity-check agree with the live (non-deleted) rows.
+    private static async Task EnsureChunkIndexAsync(SqliteConnection connection, CancellationToken ct)
+    {
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        using var check = connection.CreateCommand();
+        check.Transaction = (SqliteTransaction)transaction;
+        check.CommandText = "SELECT sql FROM sqlite_master WHERE type='table' AND name='memory_chunks_fts'";
+        var existing = (string?)await check.ExecuteScalarAsync(ct);
+        if (existing is null || !existing.Contains("memory_chunks_fts_content", StringComparison.Ordinal))
+        {
+            using var cmd = connection.CreateCommand();
+            cmd.Transaction = (SqliteTransaction)transaction;
+            cmd.CommandText = """
+                DROP TRIGGER IF EXISTS memory_chunks_ai;
+                DROP TRIGGER IF EXISTS memory_chunks_ad;
+                DROP TRIGGER IF EXISTS memory_chunks_au;
+                DROP TABLE IF EXISTS memory_chunks_fts;
+                CREATE VIEW IF NOT EXISTS memory_chunks_fts_content AS
+                    SELECT rowid, text FROM memory_chunks WHERE is_deleted = 0;
+                CREATE VIRTUAL TABLE memory_chunks_fts USING fts5(
+                    text, content='memory_chunks_fts_content', content_rowid='rowid');
+                CREATE TRIGGER memory_chunks_ai AFTER INSERT ON memory_chunks WHEN new.is_deleted = 0 BEGIN
+                    INSERT INTO memory_chunks_fts(rowid, text) VALUES (new.rowid, new.text);
+                END;
+                CREATE TRIGGER memory_chunks_ad AFTER DELETE ON memory_chunks WHEN old.is_deleted = 0 BEGIN
+                    INSERT INTO memory_chunks_fts(memory_chunks_fts, rowid, text) VALUES ('delete', old.rowid, old.text);
+                END;
+                CREATE TRIGGER memory_chunks_au AFTER UPDATE ON memory_chunks BEGIN
+                    INSERT INTO memory_chunks_fts(memory_chunks_fts, rowid, text)
+                        SELECT 'delete', old.rowid, old.text WHERE old.is_deleted = 0;
+                    INSERT INTO memory_chunks_fts(rowid, text)
+                        SELECT new.rowid, new.text WHERE new.is_deleted = 0;
+                END;
+                INSERT INTO memory_chunks_fts(memory_chunks_fts) VALUES ('rebuild');
+                """;
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        await transaction.CommitAsync(ct);
+    }
+
 }

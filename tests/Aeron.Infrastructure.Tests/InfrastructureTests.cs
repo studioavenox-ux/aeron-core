@@ -321,6 +321,14 @@ public sealed class SqlitePersistenceTests
         var initialRunner = new SqliteMigrationRunner(factory, migrationsOverride: builtIn);
         Assert.Equal(1, await initialRunner.MigrateAsync());
 
+        // Verify actual data, not just the presence of a backup file.
+        await using (var seed = await factory.OpenConnectionAsync())
+        await using (var seedCommand = seed.CreateCommand())
+        {
+            seedCommand.CommandText = "CREATE TABLE restore_fixture (value TEXT NOT NULL); INSERT INTO restore_fixture VALUES ('synthetic-before-upgrade');";
+            await seedCommand.ExecuteNonQueryAsync();
+        }
+
         var faultySet = new List<SqliteMigration>(builtIn)
         {
             new(2, "broken_upgrade", """
@@ -335,6 +343,31 @@ public sealed class SqlitePersistenceTests
         // Pre-upgrade backup was captured before executing v2.
         var backups = Directory.GetFiles(sandbox.Paths.BackupsDirectory, "*.db");
         Assert.Single(backups);
+
+        // Restore the snapshot into a separate database using SQLite's backup API.
+        var restoredPath = Path.Combine(sandbox.RootPath, "restored-fixture.db");
+        await using (var snapshot = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = backups[0], Mode = SqliteOpenMode.ReadOnly, Pooling = false
+        }.ToString()))
+        await using (var restored = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = restoredPath, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false
+        }.ToString()))
+        {
+            await snapshot.OpenAsync();
+            await restored.OpenAsync();
+            snapshot.BackupDatabase(restored);
+            await using var verify = restored.CreateCommand();
+            verify.CommandText = "PRAGMA integrity_check";
+            Assert.Equal("ok", (string?)await verify.ExecuteScalarAsync());
+            verify.CommandText = "SELECT value FROM restore_fixture";
+            Assert.Equal("synthetic-before-upgrade", (string?)await verify.ExecuteScalarAsync());
+            verify.CommandText = "SELECT MAX(version) FROM schema_migrations";
+            Assert.Equal(1L, (long)(await verify.ExecuteScalarAsync())!);
+            verify.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='partial_table_should_rollback'";
+            Assert.Equal(0L, (long)(await verify.ExecuteScalarAsync())!);
+        }
 
         // Partial table and version 2 record must both have rolled back completely.
         await using var conn = await factory.OpenConnectionAsync();
