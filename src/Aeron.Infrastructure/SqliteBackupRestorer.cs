@@ -1,4 +1,6 @@
 using Microsoft.Data.Sqlite;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
 
 namespace Aeron.Infrastructure;
 
@@ -6,7 +8,7 @@ namespace Aeron.Infrastructure;
 /// Offline restoration of the existing plaintext Foundation pre-migration snapshots.
 /// This does not restore memory or implement encryption or key recovery.
 /// </summary>
-public sealed class SqliteBackupRestorer
+public sealed partial class SqliteBackupRestorer
 {
     private readonly SqliteConnectionFactory _factory;
 
@@ -35,7 +37,7 @@ public sealed class SqliteBackupRestorer
         if (!File.Exists(destination))
             throw new FileNotFoundException("An existing offline Foundation destination is required.", destination);
 
-        // Stage in the destination directory so File.Replace is a same-volume operation.
+        // Stage in the destination directory so replacement is a same-volume operation.
         var stage = Path.Combine(Path.GetDirectoryName(destination)!, $".aeron-restore-{Guid.NewGuid():N}.db");
         try
         {
@@ -64,7 +66,10 @@ public sealed class SqliteBackupRestorer
             using var destinationLock = new FileStream(destination, FileMode.Open, FileAccess.Read, FileShare.Delete);
             EnsureNoSidecars(destination);
             cancellationToken.ThrowIfCancellationRequested();
-            File.Replace(stage, destination, destinationBackupFileName: null);
+            // MoveFileEx opens the source for rename, unlike ReplaceFile which
+            // requests write access and conflicts with the validated-stage lock.
+            if (!MoveFileEx(stage, destination, 0x1 | 0x8))
+                throw new Win32Exception(Marshal.GetLastPInvokeError(), "Atomic Foundation database replacement failed.");
         }
         finally
         {
@@ -73,6 +78,10 @@ public sealed class SqliteBackupRestorer
                 File.Delete(stage + suffix);
         }
     }
+
+    [LibraryImport("kernel32.dll", EntryPoint = "MoveFileExW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool MoveFileEx(string existingFile, string newFile, int flags);
 
     private static void EnsureNoSidecars(string path)
     {
