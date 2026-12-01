@@ -54,6 +54,7 @@ public sealed class SqliteBackupRestorerTests
     [InlineData("corrupt")]
     [InlineData("schema")]
     [InlineData("metadata")]
+    [InlineData("column-types")]
     public async Task RejectsInvalidBackupWithoutChangingDestination(string kind)
     {
         if (!OperatingSystem.IsWindows()) return;
@@ -68,14 +69,18 @@ public sealed class SqliteBackupRestorerTests
             case "corrupt": await File.WriteAllTextAsync(invalid, "not a sqlite database"); break;
             case "schema":
             case "metadata":
+            case "column-types":
                 File.Copy(backup, invalid);
                 await using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = invalid, Pooling = false }.ToString()))
                 {
                     await connection.OpenAsync();
                     await using var command = connection.CreateCommand();
-                    command.CommandText = kind == "schema"
-                        ? "DROP TABLE lifecycle_journal"
-                        : "UPDATE schema_migrations SET checksum_sha256='invalid'";
+                    command.CommandText = kind switch
+                    {
+                        "schema" => "DROP TABLE lifecycle_journal",
+                        "column-types" => "DROP TABLE app_instance_meta; CREATE TABLE app_instance_meta(key INTEGER, value TEXT, updated_at_utc TEXT)",
+                        _ => "UPDATE schema_migrations SET checksum_sha256='invalid'"
+                    };
                     await command.ExecuteNonQueryAsync();
                 }
                 break;

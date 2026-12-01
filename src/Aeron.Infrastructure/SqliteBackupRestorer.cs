@@ -51,7 +51,12 @@ public sealed class SqliteBackupRestorer
             }
 
             WindowsAclHelper.SecureFile(stage);
+            await PrepareStageAsync(stage, cancellationToken).ConfigureAwait(false);
+            // Keep the validated stage read-only until replacement, preventing a
+            // same-user writer from changing it between validation and use.
+            using var stageLock = new FileStream(stage, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             await ValidateStageAsync(stage, cancellationToken).ConfigureAwait(false);
+            EnsureNoSidecars(stage);
             cancellationToken.ThrowIfCancellationRequested();
 
             // FileShare.Delete allows this process to replace the file, while excluding
@@ -63,14 +68,9 @@ public sealed class SqliteBackupRestorer
         }
         finally
         {
-            // Stage and its SQLite sidecars are never the destination. Best effort cleanup
-            // does not hide the original failure; operators should inspect a cleanup failure.
+            // Never silently report success if staging cleanup fails.
             foreach (var suffix in new[] { "", "-wal", "-shm", "-journal" })
-            {
-                try { File.Delete(stage + suffix); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
-            }
+                File.Delete(stage + suffix);
         }
     }
 
@@ -80,10 +80,25 @@ public sealed class SqliteBackupRestorer
             throw new IOException("SQLite sidecar files exist; close all connections and resolve them before restoring.");
     }
 
+    private static async Task PrepareStageAsync(string stage, CancellationToken ct)
+    {
+        await using (var connection = new SqliteConnection(
+            SqliteConnectionFactory.BuildConnectionString(stage, SqliteOpenMode.ReadWrite)))
+        {
+            await connection.OpenAsync(ct).ConfigureAwait(false);
+            await using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA journal_mode=DELETE";
+            var mode = (string?)await command.ExecuteScalarAsync(ct).ConfigureAwait(false);
+            if (!string.Equals(mode, "delete", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Unable to make the staged database standalone.");
+        }
+        EnsureNoSidecars(stage);
+    }
+
     private static async Task ValidateStageAsync(string stage, CancellationToken ct)
     {
         await using var connection = new SqliteConnection(
-            SqliteConnectionFactory.BuildConnectionString(stage, SqliteOpenMode.ReadWrite));
+            SqliteConnectionFactory.BuildConnectionString(stage, SqliteOpenMode.ReadOnly));
         await connection.OpenAsync(ct).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
         command.CommandText = "PRAGMA trusted_schema=OFF; PRAGMA integrity_check;";
@@ -94,9 +109,9 @@ public sealed class SqliteBackupRestorer
                 throw new InvalidDataException("Backup failed SQLite integrity validation.");
         }
 
-        await VerifyColumnsAsync(connection, "schema_migrations", ["version", "name", "checksum_sha256", "applied_at_utc"], ct).ConfigureAwait(false);
-        await VerifyColumnsAsync(connection, "app_instance_meta", ["key", "value", "updated_at_utc"], ct).ConfigureAwait(false);
-        await VerifyColumnsAsync(connection, "lifecycle_journal", ["id", "instance_id", "state", "reason", "occurred_at_utc"], ct).ConfigureAwait(false);
+        await VerifyColumnsAsync(connection, "schema_migrations", ["version|INTEGER|1|1", "name|TEXT|1|0", "checksum_sha256|TEXT|1|0", "applied_at_utc|TEXT|1|0"], ct).ConfigureAwait(false);
+        await VerifyColumnsAsync(connection, "app_instance_meta", ["key|TEXT|1|1", "value|TEXT|1|0", "updated_at_utc|TEXT|1|0"], ct).ConfigureAwait(false);
+        await VerifyColumnsAsync(connection, "lifecycle_journal", ["id|INTEGER|0|1", "instance_id|TEXT|1|0", "state|TEXT|1|0", "reason|TEXT|1|0", "occurred_at_utc|TEXT|1|0"], ct).ConfigureAwait(false);
 
         var known = SqliteMigrationRunner.LoadBuiltInMigrations().OrderBy(m => m.Version).ToArray();
         command.CommandText = "SELECT version, name, checksum_sha256, applied_at_utc FROM schema_migrations ORDER BY version";
@@ -124,14 +139,6 @@ public sealed class SqliteBackupRestorer
             if (await reader.ReadAsync(ct).ConfigureAwait(false))
                 throw new InvalidDataException("Backup failed foreign-key validation.");
         }
-
-        // A standalone snapshot must not rely on sidecars after it is moved.
-        command.CommandText = "PRAGMA journal_mode=DELETE";
-        var mode = (string?)await command.ExecuteScalarAsync(ct).ConfigureAwait(false);
-        if (!string.Equals(mode, "delete", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Unable to make the staged database standalone.");
-        await connection.CloseAsync().ConfigureAwait(false);
-        EnsureNoSidecars(stage);
     }
 
     private static async Task VerifyColumnsAsync(SqliteConnection connection, string table, string[] expected, CancellationToken ct)
@@ -142,7 +149,7 @@ public sealed class SqliteBackupRestorer
         var columns = new List<string>();
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
-            columns.Add(reader.GetString(1));
+            columns.Add($"{reader.GetString(1)}|{reader.GetString(2).ToUpperInvariant()}|{reader.GetInt32(3)}|{reader.GetInt32(5)}");
         if (!columns.SequenceEqual(expected, StringComparer.Ordinal))
             throw new InvalidDataException($"Backup has an invalid {table} schema.");
     }
