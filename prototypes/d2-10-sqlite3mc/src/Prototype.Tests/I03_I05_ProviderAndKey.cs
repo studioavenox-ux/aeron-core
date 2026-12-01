@@ -1,7 +1,6 @@
 // AERON D2-10 S0.3 prototype. NON-PRODUCTION.
 // I-03 native provider initialisation, I-04 controlled PRAGMA key, I-05 Microsoft.Data.Sqlite 10.0.15.
 
-using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace Aeron.Prototypes.D210.Tests;

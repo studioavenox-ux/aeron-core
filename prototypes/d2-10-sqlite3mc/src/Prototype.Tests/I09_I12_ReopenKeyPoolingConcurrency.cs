@@ -2,7 +2,6 @@
 // I-09 reopen, I-10 wrong key, I-11 pooling, I-12 concurrency.
 
 using Aeron.Infrastructure.Memory;
-using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace Aeron.Prototypes.D210.Tests;

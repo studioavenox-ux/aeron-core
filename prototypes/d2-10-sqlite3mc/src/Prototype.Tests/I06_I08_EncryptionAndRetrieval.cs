@@ -2,7 +2,6 @@
 // I-06 encryption evidence, I-07 retrieval, I-08 FTS5 search.
 
 using Aeron.Infrastructure.Memory;
-using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace Aeron.Prototypes.D210.Tests;

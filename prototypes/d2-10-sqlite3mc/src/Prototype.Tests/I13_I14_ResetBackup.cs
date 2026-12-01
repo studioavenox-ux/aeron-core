@@ -3,7 +3,6 @@
 
 using Aeron.Infrastructure;
 using Aeron.Infrastructure.Memory;
-using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace Aeron.Prototypes.D210.Tests;

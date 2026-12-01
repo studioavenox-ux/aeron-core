@@ -197,6 +197,69 @@ public static class FoundationStorage
     }
 }
 
+/// <summary>
+/// Every raw SQLite operation a test needs goes through here. Keeping the tests free of
+/// Microsoft.Data.Sqlite types means a package-graph mistake shows up as one clean error in this file
+/// instead of a dozen confusing resolution failures across the suite.
+/// </summary>
+public static class RawSqlite
+{
+    public static SqliteConnection OpenUnkeyed(string databasePath, SqliteOpenMode mode = SqliteOpenMode.ReadWrite) =>
+        OpenUnkeyedWithPassword(databasePath, password: null, mode, pool: false);
+
+    public static SqliteConnection OpenUnkeyedWithPassword(
+        string databasePath, string? password, SqliteOpenMode mode = SqliteOpenMode.ReadWriteCreate, bool pool = false)
+    {
+        var builder = new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.GetFullPath(databasePath),
+            Mode = mode,
+            Pooling = pool,
+            DefaultTimeout = SqliteKeyGuard.DefaultTimeoutSeconds,
+        };
+        if (password is not null)
+        {
+            // The managed Password= path. Microsoft.Data.Sqlite only accepts it when the provider is
+            // classified as encryption capable, which this prototype asserts separately (I-05).
+            builder.Password = password;
+        }
+
+        var connection = new SqliteConnection(builder.ToString());
+        connection.Open();
+        return connection;
+    }
+
+    public static string Scalar(SqliteConnection connection, string sql) =>
+        Sqlite3McNative.Scalar(connection, sql);
+
+    public static void Exec(SqliteConnection connection, string sql) =>
+        Sqlite3McNative.Exec(connection, sql);
+
+    public static long LastInsertRowId(SqliteConnection connection) =>
+        Convert.ToInt64(Scalar(connection, "SELECT last_insert_rowid();"), System.Globalization.CultureInfo.InvariantCulture);
+
+    public static void Backup(SqliteConnection source, SqliteConnection destination) =>
+        source.BackupDatabase(destination);
+
+    /// <summary>Opens a blocked, unkeyed connection and returns the SQLite error code of a failed read.</summary>
+    public static int CaptureReadErrorCode(SqliteConnection connection, string sql)
+    {
+        try
+        {
+            _ = Scalar(connection, sql);
+            return 0;
+        }
+        catch (SqliteException refusal)
+        {
+            return refusal.SqliteErrorCode;
+        }
+    }
+
+    /// <summary>The managed provider assembly version, read without touching SQLite types in tests.</summary>
+    public static string ProviderVersion() =>
+        typeof(SqliteConnection).Assembly.GetName().Version?.ToString(3) ?? string.Empty;
+}
+
 /// <summary>Synthetic Phase 1 records. No real user data is ever created by this prototype.</summary>
 public static class SyntheticMemory
 {

@@ -235,20 +235,21 @@ jobs:
         shell: pwsh
         run: |
           $log = Join-Path $env:RUNNER_TEMP 's0-3-build.log'
-          dotnet build bin/s0-3/prototype/Prototype.Tests/Prototype.Tests.csproj -c Release -warnaserror 2>&1 |
-            Tee-Object -FilePath $log
-          if ($LASTEXITCODE -ne 0) {
+          # Diagnostic logging, so the failure is visible even when the console log is not reachable.
+          dotnet build bin/s0-3/prototype/Prototype.Tests/Prototype.Tests.csproj -c Release -warnaserror `
+            -v:n -consoleloggerparameters:NoSummary 2>&1 | Tee-Object -FilePath $log
+          $buildCode = $LASTEXITCODE
+          New-Item -ItemType Directory -Force -Path (Join-Path $env:RUNNER_TEMP 's0-3-evidence') | Out-Null
+          Copy-Item -LiteralPath $log -Destination (Join-Path $env:RUNNER_TEMP 's0-3-evidence/build.log') -Force
+          if ($buildCode -ne 0) {
             # Compiler output is the only useful diagnosis and job logs are not always reachable, so emit
             # the errors themselves as annotations (chunked; GitHub truncates a step to about 10).
             # MSBuild colourises its output with ANSI escapes, which break a naive pattern match; drop them.
             # Any ANSI escape sequence, not just colour: MSBuild mixes colour, cursor and reset codes.
             $clean = @(Get-Content -LiteralPath $log | ForEach-Object { $_ -replace "\x1b\[[0-9;?]*[A-Za-z]", '' })
             # Real compiler diagnostics carry a 'file.cs(line,col):' prefix. Match that, not the message text.
-            $errors = @($clean | Where-Object { $_ -match '\.cs\(\d+,\d+\)' })
-            if ($errors.Count -eq 0) { $errors = @($clean | Select-Object -Last 80) }
-            # Always keep the whole log for the evidence artifact: annotations are lossy.
-            New-Item -ItemType Directory -Force -Path (Join-Path $env:RUNNER_TEMP 's0-3-evidence') | Out-Null
-            Copy-Item -LiteralPath $log -Destination (Join-Path $env:RUNNER_TEMP 's0-3-evidence/build.log') -Force
+            $errors = @($clean | Where-Object { $_ -match ': (error|warning) CS\d+' })
+            if ($errors.Count -eq 0) { $errors = @($clean | Select-Object -Last 120) }
             $text = ($errors -join "`n")
             for ($i = 0; $i -lt [Math]::Ceiling($text.Length / 3000); $i++) {
               $chunk = $text.Substring($i * 3000, [Math]::Min(3000, $text.Length - $i * 3000))
