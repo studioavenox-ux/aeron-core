@@ -3,6 +3,9 @@
 > **Status: NOT PASSED.** The original S0 run omitted S-09 file-level scans; S0.2 added them. The latest spike run (46346515367) passed SQLite3MC's 49/49 tests but SQLCipher failed five strict acceptance tests; the overall candidate comparison is therefore not passed. See §10 for the evidence and failure analysis. This is non-production evidence only. It does **not** approve D2-10, D2-11, or persistence. All decisions remain PROPOSED.
 > Companion to `D2-10-DATA-PROTECTION-PROPOSAL.md` (Revision 2, PROPOSED).
 
+- **Relocation (S0.3):** the spike sources moved to `prototypes/d2-10-sqlite3mc/` unchanged in
+  commit `fc6a28f` on `arena/c1cac97e-aeron-core`. Paths quoted below are historical (they are still
+  exact for the commits this report describes).
 - **Branch:** `arena/64f6701f-aeron-core`
 - **Baseline:** `134324b` (production). Spike commits sit on top, in `spikes/` and `.github/workflows/d2-10-spike-windows.yml` only.
 - **Production impact:** none. `Aeron.sln`, `src/`, `tests/`, `Directory.Packages.props`, `ci-windows.yml`, and `global.json` are unchanged by the spike. No `.csproj` was added, so the architecture test's 10-project count still holds.

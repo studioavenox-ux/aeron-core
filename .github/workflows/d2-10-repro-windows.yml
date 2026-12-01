@@ -8,7 +8,7 @@ on:
     branches:
       - arena/073280ba-aeron-core
     paths:
-      - 'spikes/d2-10-sqlcipher/**'
+      - 'prototypes/d2-10-sqlite3mc/**'
       - '.github/workflows/d2-10-repro-windows.yml'
 
 permissions:
@@ -40,9 +40,9 @@ jobs:
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
           if ($candidate -eq 'sqlite3mc') {
-            pwsh -NoProfile -File spikes/d2-10-sqlcipher/native/Build-SQLite3MC.ps1 -OutDir $out -WorkDir $work
+            pwsh -NoProfile -File prototypes/d2-10-sqlite3mc/native/Build-SQLite3MC.ps1 -OutDir $out -WorkDir $work
           } else {
-            pwsh -NoProfile -File spikes/d2-10-sqlcipher/native/Build-SQLCipher.ps1 -OutDir $out -WorkDir $work
+            pwsh -NoProfile -File prototypes/d2-10-sqlite3mc/native/Build-SQLCipher.ps1 -OutDir $out -WorkDir $work
           }
           if ($LASTEXITCODE -ne 0) { throw "clean build failed for $candidate" }
           if (-not (Test-Path -LiteralPath (Join-Path $out 'e_sqlite3.dll'))) { throw "missing DLL for $candidate" }

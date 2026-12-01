@@ -66,10 +66,12 @@ jobs:
           # Same absolute work path as S0/S0.2 so build evidence stays comparable across workflows.
           pwsh -NoProfile -File prototypes/d2-10-sqlite3mc/native/Build-SQLite3MC.ps1 -OutDir $out -WorkDir "$env:RUNNER_TEMP/d2-10-build"
           if ($LASTEXITCODE -ne 0) { throw "SQLite3MC build failed." }
-          $dll = Join-Path $out 'e_sqlite3mc.dll'
-          if (-not (Test-Path -LiteralPath $dll)) { throw "SQLite3MC did not produce e_sqlite3mc.dll." }
+          # The build script emits the artefact as e_sqlite3.dll (a drop-in for Microsoft.Data.Sqlite).
+          # It is registered under the e_sqlite3mc provider identity at run time, not by its file name.
+          $dll = Join-Path $out 'e_sqlite3.dll'
+          if (-not (Test-Path -LiteralPath $dll)) { throw "SQLite3MC did not produce e_sqlite3.dll." }
           $hash = (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash.ToLowerInvariant()
-          Write-Host "::notice title=S0.3 native::sqlite3mc.dll sha256=$hash"
+          Write-Host "::notice title=S0.3 native::e_sqlite3.dll (SQLite3MC) sha256=$hash"
 
       - name: Fetch the pinned production sources (read-only, shallow)
         shell: pwsh
@@ -140,7 +142,7 @@ jobs:
       - name: Run the S0.3 integration suite
         shell: pwsh
         run: |
-          $env:AERON_S0_3_NATIVE_DLL = "$env:RUNNER_TEMP/s0-3-native/e_sqlite3mc.dll"
+          $env:AERON_S0_3_NATIVE_DLL = "$env:RUNNER_TEMP/s0-3-native/e_sqlite3.dll"
           $results = Join-Path $env:RUNNER_TEMP 's0-3-results'
           New-Item -ItemType Directory -Force -Path $results | Out-Null
           dotnet test bin/s0-3/prototype/Prototype.Tests/Prototype.Tests.csproj -c Release --no-build `
@@ -157,7 +159,7 @@ jobs:
         run: |
           $results  = Join-Path $env:RUNNER_TEMP 's0-3-results'
           $evidence = Join-Path $env:RUNNER_TEMP 's0-3-evidence'
-          $native   = Join-Path $env:RUNNER_TEMP 's0-3-native/e_sqlite3mc.dll'
+          $native   = Join-Path $env:RUNNER_TEMP 's0-3-native/e_sqlite3.dll'
           New-Item -ItemType Directory -Force -Path $evidence | Out-Null
 
           # The prototype test project renders TRX -> Markdown/CSV itself (--report mode), so the evidence

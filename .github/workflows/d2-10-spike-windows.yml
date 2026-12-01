@@ -11,7 +11,7 @@ on:
     branches:
       - arena/073280ba-aeron-core
     paths:
-      - 'spikes/d2-10-sqlcipher/**'
+      - 'prototypes/d2-10-sqlite3mc/**'
       - '.github/workflows/d2-10-spike-windows.yml'
 
 permissions:
@@ -57,12 +57,12 @@ jobs:
       - name: Build SQLite3 Multiple Ciphers from pinned source
         if: matrix.candidate == 'sqlite3mc'
         shell: pwsh
-        run: pwsh -NoProfile -File spikes/d2-10-sqlcipher/native/Build-SQLite3MC.ps1 -OutDir "$env:RUNNER_TEMP/d2-10-native/sqlite3mc"
+        run: pwsh -NoProfile -File prototypes/d2-10-sqlite3mc/native/Build-SQLite3MC.ps1 -OutDir "$env:RUNNER_TEMP/d2-10-native/sqlite3mc"
 
       - name: Build SQLCipher (OpenSSL backend) from pinned source
         if: matrix.candidate == 'sqlcipher'
         shell: pwsh
-        run: pwsh -NoProfile -File spikes/d2-10-sqlcipher/native/Build-SQLCipher.ps1 -OutDir "$env:RUNNER_TEMP/d2-10-native/sqlcipher"
+        run: pwsh -NoProfile -File prototypes/d2-10-sqlite3mc/native/Build-SQLCipher.ps1 -OutDir "$env:RUNNER_TEMP/d2-10-native/sqlcipher"
 
       # The rebuild uses the SAME absolute work directory, after deleting it. A different path can change
       # bytes (source paths embedded by OpenSSL and similar), so a different path would test something else.
@@ -71,7 +71,7 @@ jobs:
         shell: pwsh
         run: |
           Remove-Item -LiteralPath "$env:RUNNER_TEMP/d2-10-build" -Recurse -Force -ErrorAction SilentlyContinue
-          pwsh -NoProfile -File spikes/d2-10-sqlcipher/native/Build-SQLite3MC.ps1 -OutDir "$env:RUNNER_TEMP/d2-10-native-repro/sqlite3mc" -WorkDir "$env:RUNNER_TEMP/d2-10-build"
+          pwsh -NoProfile -File prototypes/d2-10-sqlite3mc/native/Build-SQLite3MC.ps1 -OutDir "$env:RUNNER_TEMP/d2-10-native-repro/sqlite3mc" -WorkDir "$env:RUNNER_TEMP/d2-10-build"
           if ($LASTEXITCODE -ne 0) { throw "rebuild failed" }
 
       - name: Rebuild SQLCipher from clean work directory (reproducibility)
@@ -79,7 +79,7 @@ jobs:
         shell: pwsh
         run: |
           Remove-Item -LiteralPath "$env:RUNNER_TEMP/d2-10-build" -Recurse -Force -ErrorAction SilentlyContinue
-          pwsh -NoProfile -File spikes/d2-10-sqlcipher/native/Build-SQLCipher.ps1 -OutDir "$env:RUNNER_TEMP/d2-10-native-repro/sqlcipher" -WorkDir "$env:RUNNER_TEMP/d2-10-build"
+          pwsh -NoProfile -File prototypes/d2-10-sqlite3mc/native/Build-SQLCipher.ps1 -OutDir "$env:RUNNER_TEMP/d2-10-native-repro/sqlcipher" -WorkDir "$env:RUNNER_TEMP/d2-10-build"
           if ($LASTEXITCODE -ne 0) { throw "rebuild failed" }
 
       - name: Compare the two builds (reproducibility)
@@ -152,14 +152,14 @@ jobs:
           $out    = "$env:RUNNER_TEMP/d2-10-results/${{ matrix.candidate }}"
           $work   = "$env:RUNNER_TEMP/d2-10-work/${{ matrix.candidate }}"
           New-Item -ItemType Directory -Force -Path $out | Out-Null
-          dotnet run spikes/d2-10-sqlcipher/dotnet/Spike.cs -- `
+          dotnet run prototypes/d2-10-sqlite3mc/dotnet/Spike.cs -- `
             --candidate "${{ matrix.candidate }}" `
             --dll "$native/e_sqlite3.dll" `
             --manifest "$native/manifest.json" `
             --out "$out" `
             --workdir "$work" `
             --python "${{ steps.python.outputs.python-path }}" `
-            --fixture spikes/d2-10-sqlcipher/dotnet/stock_fixture.py 2>&1 | Tee-Object -FilePath "$out/dotnet-run.log"
+            --fixture prototypes/d2-10-sqlite3mc/dotnet/stock_fixture.py 2>&1 | Tee-Object -FilePath "$out/dotnet-run.log"
           if ($LASTEXITCODE -ne 0) { throw "S0 spike reported failures (exit $LASTEXITCODE)." }
 
       - name: Report spike results as annotations (always)
