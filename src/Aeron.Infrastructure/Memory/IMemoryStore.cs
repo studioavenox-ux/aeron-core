@@ -79,7 +79,8 @@ public interface IMemoryStore
 
     // ── Browse operations ──────────────────────────────────────────
     // Paginated listing for UI browsers. These do NOT use FTS — they
-    // return raw rows with optional LIKE filtering across text columns.
+    // return unranked domain records with optional LIKE filtering across text columns.
+    // Deleted and Secret records remain excluded, including from counts.
     // Unlike search methods, these return domain records directly
     // (no scoring wrapper), plus the total matching count for pagination.
 

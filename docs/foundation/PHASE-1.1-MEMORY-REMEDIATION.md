@@ -5,3 +5,9 @@
 - The pre-migration SQLite backup is exercised by restoring a synthetic snapshot to a separate database, checking integrity, data and schema version. A separate synthetic memory snapshot round trip checks restored facts and FTS integrity. These tests validate SQLite backup mechanics only; it is not a production memory recovery implementation, encryption, key recovery, or an operational restore procedure.
 
 D2-10 remains unresolved. Production persistent memory remains disabled; Phase 1 continues to permit only disabled or ephemeral operation.
+
+## Revision 2: Foundation restore
+
+`SqliteBackupRestorer` is an explicit offline Windows-only operation for the existing **plaintext Foundation** `aeron_core.db` pre-migration backups, not memory or the SQLite3MC/SQLCipher spike. It requires an existing destination, no open database connections, and no WAL/SHM/journal sidecars. It stages in the same secured data directory, validates SQLite integrity, Foundation columns, index, and known migration metadata, then uses Windows file-sharing exclusion and same-volume replacement. Validation or lock failures leave the destination untouched. A backup is not authenticated: integrity and schema checks do not establish provenance or prevent intentional tampering by an actor able to alter the snapshot. This operation is not wired into startup or a user interface; an operator must stop AERON and resolve sidecars safely before use. No key or encrypted backup support is added.
+
+Logical deletion and FTS term removal do not guarantee physical erasure. SQLite historical pages, WALs and old backups may retain content. Nugget sensitivity access is a separate security follow-up requiring Owner review; this revision does not redesign nuggets.

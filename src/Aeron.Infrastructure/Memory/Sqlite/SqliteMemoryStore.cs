@@ -84,7 +84,7 @@ public sealed class SqliteMemoryStore : IMemoryStore, IMemoryResetStore, IDispos
                    embedding, embedding_model, embedding_dims
             FROM   memory_facts
             WHERE  is_deleted = 0
-              AND  sensitivity != 'secret'
+              AND  sensitivity COLLATE NOCASE != 'secret'
               AND  ({string.Join(" OR ", conditions)})
             LIMIT  @limit
             """;
@@ -136,7 +136,7 @@ public sealed class SqliteMemoryStore : IMemoryStore, IMemoryResetStore, IDispos
                    embedding, embedding_model, embedding_dims
             FROM   memory_events
             WHERE  is_deleted = 0
-              AND  sensitivity != 'secret'
+              AND  sensitivity COLLATE NOCASE != 'secret'
               AND  ({string.Join(" OR ", conditions)})
             LIMIT  @limit
             """;
@@ -181,7 +181,7 @@ public sealed class SqliteMemoryStore : IMemoryStore, IMemoryResetStore, IDispos
             JOIN   memory_chunks c ON c.rowid = fts.rowid
             WHERE  memory_chunks_fts MATCH @query
               AND  c.is_deleted = 0
-              AND  c.sensitivity != 'secret'
+              AND  c.sensitivity COLLATE NOCASE != 'secret'
             ORDER  BY fts.rank
             LIMIT  @limit
             """;
@@ -250,7 +250,7 @@ public sealed class SqliteMemoryStore : IMemoryStore, IMemoryResetStore, IDispos
                    dedupe_key, origin, created_at, updated_at, source_ref,
                    embedding, embedding_model, embedding_dims
             FROM   memory_facts
-            WHERE  is_deleted = 0 AND sensitivity != 'secret'
+            WHERE  is_deleted = 0 AND sensitivity COLLATE NOCASE != 'secret'
               AND  LOWER(subject)   = LOWER(@subj)
               AND  LOWER(predicate) = LOWER(@pred)
             ORDER  BY updated_at DESC
@@ -277,7 +277,7 @@ public sealed class SqliteMemoryStore : IMemoryStore, IMemoryResetStore, IDispos
                    dedupe_key, origin, created_at, updated_at, source_ref,
                    embedding, embedding_model, embedding_dims
             FROM   memory_facts
-            WHERE  is_deleted = 0 AND sensitivity != 'secret' AND memory_id = @id
+            WHERE  is_deleted = 0 AND sensitivity COLLATE NOCASE != 'secret' AND memory_id = @id
             LIMIT  1
             """;
         cmd.Parameters.AddWithValue("@id", memoryId);
@@ -610,10 +610,10 @@ public sealed class SqliteMemoryStore : IMemoryStore, IMemoryResetStore, IDispos
         countCmd.CommandText = hasFilter
             ? """
               SELECT COUNT(*) FROM memory_facts
-              WHERE is_deleted = 0 AND sensitivity != 'secret'
+              WHERE is_deleted = 0 AND sensitivity COLLATE NOCASE != 'secret'
                 AND (subject LIKE @f OR predicate LIKE @f OR object LIKE @f)
               """
-            : "SELECT COUNT(*) FROM memory_facts WHERE is_deleted = 0 AND sensitivity != 'secret'";
+            : "SELECT COUNT(*) FROM memory_facts WHERE is_deleted = 0 AND sensitivity COLLATE NOCASE != 'secret'";
 
         if (hasFilter)
             countCmd.Parameters.AddWithValue("@f", $"%{filter}%");
@@ -628,7 +628,7 @@ public sealed class SqliteMemoryStore : IMemoryStore, IMemoryResetStore, IDispos
                      confidence, weight, sensitivity, source_turn_id, source_hash,
                      dedupe_key, origin, created_at, updated_at, source_ref
               FROM   memory_facts
-              WHERE  is_deleted = 0 AND sensitivity != 'secret'
+              WHERE  is_deleted = 0 AND sensitivity COLLATE NOCASE != 'secret'
                 AND  (subject LIKE @f OR predicate LIKE @f OR object LIKE @f)
               ORDER  BY updated_at DESC
               LIMIT  @take OFFSET @skip
@@ -638,7 +638,7 @@ public sealed class SqliteMemoryStore : IMemoryStore, IMemoryResetStore, IDispos
                      confidence, weight, sensitivity, source_turn_id, source_hash,
                      dedupe_key, origin, created_at, updated_at, source_ref
               FROM   memory_facts
-              WHERE  is_deleted = 0 AND sensitivity != 'secret'
+              WHERE  is_deleted = 0 AND sensitivity COLLATE NOCASE != 'secret'
               ORDER  BY updated_at DESC
               LIMIT  @take OFFSET @skip
               """;
@@ -668,10 +668,10 @@ public sealed class SqliteMemoryStore : IMemoryStore, IMemoryResetStore, IDispos
         countCmd.CommandText = hasFilter
             ? """
               SELECT COUNT(*) FROM memory_events
-              WHERE is_deleted = 0 AND sensitivity != 'secret'
+              WHERE is_deleted = 0 AND sensitivity COLLATE NOCASE != 'secret'
                 AND (type LIKE @f OR title LIKE @f OR COALESCE(summary,'') LIKE @f)
               """
-            : "SELECT COUNT(*) FROM memory_events WHERE is_deleted = 0 AND sensitivity != 'secret'";
+            : "SELECT COUNT(*) FROM memory_events WHERE is_deleted = 0 AND sensitivity COLLATE NOCASE != 'secret'";
 
         if (hasFilter)
             countCmd.Parameters.AddWithValue("@f", $"%{filter}%");
@@ -686,7 +686,7 @@ public sealed class SqliteMemoryStore : IMemoryStore, IMemoryResetStore, IDispos
                      confidence, weight, sensitivity, source_turn_id, source_hash,
                      dedupe_key, origin, created_at, updated_at, source_ref
               FROM   memory_events
-              WHERE  is_deleted = 0 AND sensitivity != 'secret'
+              WHERE  is_deleted = 0 AND sensitivity COLLATE NOCASE != 'secret'
                 AND  (type LIKE @f OR title LIKE @f OR COALESCE(summary,'') LIKE @f)
               ORDER  BY when_iso DESC
               LIMIT  @take OFFSET @skip
@@ -696,7 +696,7 @@ public sealed class SqliteMemoryStore : IMemoryStore, IMemoryResetStore, IDispos
                      confidence, weight, sensitivity, source_turn_id, source_hash,
                      dedupe_key, origin, created_at, updated_at, source_ref
               FROM   memory_events
-              WHERE  is_deleted = 0 AND sensitivity != 'secret'
+              WHERE  is_deleted = 0 AND sensitivity COLLATE NOCASE != 'secret'
               ORDER  BY when_iso DESC
               LIMIT  @take OFFSET @skip
               """;
@@ -726,10 +726,10 @@ public sealed class SqliteMemoryStore : IMemoryStore, IMemoryResetStore, IDispos
         countCmd.CommandText = hasFilter
             ? """
               SELECT COUNT(*) FROM memory_chunks
-              WHERE is_deleted = 0 AND sensitivity != 'secret'
+              WHERE is_deleted = 0 AND sensitivity COLLATE NOCASE != 'secret'
                 AND (text LIKE @f OR source_type LIKE @f OR COALESCE(source_ref,'') LIKE @f)
               """
-            : "SELECT COUNT(*) FROM memory_chunks WHERE is_deleted = 0 AND sensitivity != 'secret'";
+            : "SELECT COUNT(*) FROM memory_chunks WHERE is_deleted = 0 AND sensitivity COLLATE NOCASE != 'secret'";
 
         if (hasFilter)
             countCmd.Parameters.AddWithValue("@f", $"%{filter}%");
@@ -743,7 +743,7 @@ public sealed class SqliteMemoryStore : IMemoryStore, IMemoryResetStore, IDispos
               SELECT chunk_id, source_type, source_ref, text,
                      when_iso, sensitivity
               FROM   memory_chunks
-              WHERE  is_deleted = 0 AND sensitivity != 'secret'
+              WHERE  is_deleted = 0 AND sensitivity COLLATE NOCASE != 'secret'
                 AND  (text LIKE @f OR source_type LIKE @f OR COALESCE(source_ref,'') LIKE @f)
               ORDER  BY when_iso DESC
               LIMIT  @take OFFSET @skip
@@ -752,7 +752,7 @@ public sealed class SqliteMemoryStore : IMemoryStore, IMemoryResetStore, IDispos
               SELECT chunk_id, source_type, source_ref, text,
                      when_iso, sensitivity
               FROM   memory_chunks
-              WHERE  is_deleted = 0 AND sensitivity != 'secret'
+              WHERE  is_deleted = 0 AND sensitivity COLLATE NOCASE != 'secret'
               ORDER  BY when_iso DESC
               LIMIT  @take OFFSET @skip
               """;
