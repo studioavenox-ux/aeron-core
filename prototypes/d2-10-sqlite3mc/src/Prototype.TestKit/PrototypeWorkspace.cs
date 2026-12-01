@@ -4,8 +4,8 @@
 using Aeron.Contracts;
 using Aeron.Infrastructure;
 using Aeron.Infrastructure.Memory;
-using Aeron.Security;
 using Aeron.Infrastructure.Memory.Sqlite;
+using Aeron.Security;
 using Microsoft.Data.Sqlite;
 
 namespace Aeron.Prototypes.D210;
@@ -164,8 +164,13 @@ public static class FoundationStorage
         var factory = new SqliteConnectionFactory(paths);
         var runner = new SqliteMigrationRunner(factory, SystemClock.Instance);
 
+        // Production signatures, verified in source: SqliteDatabaseService takes three arguments, and
+        // RedactingLogger is a logger rather than a service dependency, so it is created for its own
+        // "does production logging still work next to encrypted memory" evidence.
         using var logger = new RedactingLogger(paths, new RedactionFilter(), SystemClock.Instance);
-        var service = new SqliteDatabaseService(factory, runner, new RedactionFilter(), logger);
+        logger.LogInfo(nameof(FoundationStorage), "S0.3 same-process probe: production logger active.");
+
+        var service = new SqliteDatabaseService(factory, runner, new RedactionFilter());
 
         await service.InitializeAsync(cancellationToken).ConfigureAwait(false);
         return await service.ProbeAsync(cancellationToken).ConfigureAwait(false);

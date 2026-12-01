@@ -4,6 +4,7 @@
 
 using Aeron.Infrastructure;
 using Aeron.Infrastructure.Memory;
+using Aeron.Security;
 using Microsoft.Data.Sqlite;
 using Xunit;
 
@@ -53,19 +54,27 @@ public sealed class X01_SameProcess : PrototypeTestBase
                 Assert.Equal(identity.DllPath, Path.GetFullPath(modules[0]), ignoreCase: true);
             }
 
-            // 2. Both databases are live and writable at the same time.
+            // 2. Production logging is active at the same time, writing to the same protected root.
+            using (var logger = new RedactingLogger(workspace.Paths, new RedactionFilter(), SystemClock.Instance))
+            {
+                logger.LogInfo("X01", "S0.3: foundation and encrypted memory share this process.");
+                logger.Flush();
+                Assert.True(File.Exists(workspace.Paths.ActiveLogFilePath));
+            }
+
+            // 3. Both databases are live and writable at the same time.
             await FoundationStorage.WriteJournalRowAsync(foundation, Synthetic.FoundationToken);
             await memory.StoreFactAsync(SyntheticMemory.Fact("f-x01", "owner", "owns", Synthetic.MemoryToken));
 
             Assert.Equal(1, await FoundationStorage.CountJournalRowsAsync(foundation));
             Assert.NotNull(await memory.FindFactByIdAsync("f-x01"));
 
-            // 3. Foundation storage stays unkeyed-compatible: opening it with no PRAGMA key at all works.
+            // 4. Foundation storage stays unkeyed-compatible: opening it with no PRAGMA key at all works.
             var unkeyedRows = await FoundationStorage.CountJournalRowsUnkeyedAsync(workspace.FoundationDatabasePath);
             Assert.Equal(1, unkeyedRows);
             Assert.False(FileScan.HasPlaintextSqliteHeader(workspace.MemoryDatabasePath));
 
-            // 4. A wrong key against memory is refused while foundation storage is live, and does not
+            // 5. A wrong key against memory is refused while foundation storage is live, and does not
             //    disturb it.
             await Assert.ThrowsAsync<KeyedOpenRefusedException>(
                 () => workspace.OpenKeyedAsyncWith(WorkspaceKey.New(), createNew: false));
@@ -73,11 +82,11 @@ public sealed class X01_SameProcess : PrototypeTestBase
             Assert.Equal(1, await FoundationStorage.CountJournalRowsAsync(foundation));
             Assert.Equal("ok", await FoundationStorage.IntegrityCheckAsync(foundation));
 
-            // 5. Isolation: neither store's token appears in the other store's files.
+            // 6. Isolation: neither store's token appears in the other store's files.
             Assert.Empty(FileScan.FindTokenInDatabaseFiles(workspace.MemoryDatabasePath, Synthetic.FoundationToken));
             Assert.Empty(FileScan.FindTokenInDatabaseFiles(workspace.FoundationDatabasePath, Synthetic.MemoryToken));
 
-            // 6. Closing memory does not disturb foundation storage, and vice versa.
+            // 7. Closing memory does not disturb foundation storage, and vice versa.
             var memoryPath = workspace.MemoryDatabasePath;
             await memory.DisposeAsync();
             memory = null;
