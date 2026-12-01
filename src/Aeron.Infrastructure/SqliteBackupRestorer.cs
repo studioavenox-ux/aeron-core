@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Security.Cryptography;
 using Microsoft.Win32.SafeHandles;
 
 namespace Aeron.Infrastructure;
@@ -56,12 +57,23 @@ public sealed partial class SqliteBackupRestorer
 
             WindowsAclHelper.SecureFile(stage);
             await PrepareStageAsync(stage, cancellationToken).ConfigureAwait(false);
-            // Keep the validated stage read-only until replacement, preventing a
-            // same-user writer from changing it between validation and use.
+            // SQLite does not share DELETE access on its read-only handle. First
+            // validate while denying writes, then reacquire a rename-capable handle
+            // and compare the exact bytes before using it.
+            byte[] validatedHash;
+            await using (var validationLock = new FileStream(stage, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+            {
+                await ValidateStageAsync(stage, cancellationToken).ConfigureAwait(false);
+                EnsureNoSidecars(stage);
+                validatedHash = await SHA256.HashDataAsync(validationLock, cancellationToken).ConfigureAwait(false);
+            }
             using var stageLock = OpenStageForRename(stage);
             if (stageLock.IsInvalid)
                 throw new Win32Exception(Marshal.GetLastPInvokeError(), "Unable to lock the restore stage.");
-            await ValidateStageAsync(stage, cancellationToken).ConfigureAwait(false);
+            using var stageStream = new FileStream(stageLock, FileAccess.Read);
+            var renameHash = await SHA256.HashDataAsync(stageStream, cancellationToken).ConfigureAwait(false);
+            if (!CryptographicOperations.FixedTimeEquals(validatedHash, renameHash))
+                throw new InvalidDataException("The validated restore stage changed before replacement.");
             EnsureNoSidecars(stage);
             cancellationToken.ThrowIfCancellationRequested();
 
