@@ -1,17 +1,15 @@
-# AERON D2-10 S0.3 prototype harness. NON-PRODUCTION.
-#
-# This project exists only to build, test and prove the SQLite3MC integration prototype.
-# It is NOT part of AERON's production dependency graph:
-#   - it is not referenced by Aeron.sln, and is named .proto so it cannot be picked up there;
-#   - every direct PackageReference is PrivateAssets="all", so nothing flows to a consumer;
-#   - it compiles the real production sources by file link, and never edits them.
-#
-# The S0.2 spike (../dotnet/Spike.cs) is a single-file app on purpose: a project anywhere in the
-# repository would change the architecture test's exact .csproj count. The same rule is why this
-# file does not end in ".csproj"; Prototype.Tests.proto contains the real project XML and is turned
-# into a working project by the S0.3 workflow at run time, inside a path the architecture test
-# already ignores ("bin/"). See prototype/Prototype.TestKit.proto and README.md in this folder.
-
+<!--
+  AERON D2-10 S0.3 prototype harness. NON-PRODUCTION.
+  This project exists only to build, test and prove the SQLite3MC integration prototype.
+  It is NOT part of AERON's production dependency graph:
+    * it is not referenced by Aeron.sln, and is named .proto so no build tool sees it;
+    * every direct PackageReference is PrivateAssets="all", so nothing flows to a consumer;
+    * it compiles the real production sources by file link, and never edits them.
+  The S0.2 spike is a single file app on purpose: a project anywhere in the repository
+  would change the architecture test's exact .csproj count. The same rule is why this file
+  does not end in ".csproj". The S0.3 workflow copies it, unmodified, into bin/s0-3 (a path
+  the architecture test treats as build output) and renames it to Prototype.TestKit.csproj.
+-->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -27,17 +25,18 @@
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
     <IsPackable>false</IsPackable>
     <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
-    <NoWarn></NoWarn>
-    <!-- The prototype is deliberately not InternalsVisibleTo anything. -->
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <NoWarn></NoWarn>
   </PropertyGroup>
 
   <!--
-    Connected-package facts this prototype depends on (all pinned, all PrivateAssets):
-      Microsoft.Data.Sqlite.Core 10.0.15   MIT          (same managed version as production)
-      SQLitePCLRaw.core          2.1.13     Apache-2.0   (same as Microsoft.Data.Sqlite.Core 10.0.15)
-      SQLitePCLRaw.provider.e_sqlite3mc 2.1.11  Apache-2.0 (published provider; 2.1.13 does not exist)
+    Connected package facts this prototype depends on (all pinned, all PrivateAssets):
+      Microsoft.Data.Sqlite.Core 10.0.15, MIT, same managed version as production
+      SQLitePCLRaw.core 2.1.13, Apache-2.0, the family Microsoft.Data.Sqlite.Core 10.0.15 uses
+      SQLitePCLRaw.provider.e_sqlite3mc 2.1.11, Apache-2.0; 2.1.13 does not exist upstream
     The native library is NOT a package: it is built from the pinned SQLite3MC commit on the runner.
+    Microsoft.Data.Sqlite.Core (not the bundled Microsoft.Data.Sqlite) is used on purpose: the
+    bundle's Batteries_V2.Init() would install the stock, unencrypted provider.
   -->
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.15" PrivateAssets="all" />
@@ -45,8 +44,10 @@
     <PackageReference Include="SQLitePCLRaw.provider.e_sqlite3mc" Version="2.1.11" PrivateAssets="all" />
   </ItemGroup>
 
-  <!-- REAL PRODUCTION SOURCES, LINKED. AERON_PRODUCTION_ROOT is supplied by the workflow and points at
-       production sources fetched from the pinned commit. Nothing here is copied or modified. -->
+  <!--
+    REAL PRODUCTION SOURCES, LINKED. AERON_PRODUCTION_ROOT is supplied by the workflow and points at
+    AERON sources fetched from the pinned commit. Nothing here is copied or modified.
+  -->
   <ItemGroup>
     <Compile Include="$(AERON_PRODUCTION_ROOT)/src/Aeron.Contracts/**/*.cs" LinkBase="Production/Contracts" />
     <Compile Include="$(AERON_PRODUCTION_ROOT)/src/Aeron.Infrastructure/AppPaths.cs" LinkBase="Production/Infrastructure" />
@@ -56,11 +57,10 @@
     <Compile Include="$(AERON_PRODUCTION_ROOT)/src/Aeron.Infrastructure/Memory/**/*.cs" LinkBase="Production/Memory" />
   </ItemGroup>
 
-  <!-- The Phase 1 memory sources live on the unmerged PR #8 branch. S0.3 does not depend on that branch
-       being merged: it fetches the exact commit and compiles the same files. Fail the build rather than
-       silently produce a "prototype" that never exercised real memory code. -->
-  <!-- Record the exact production commit and the linked file set as assembly metadata, so any result can
-       be traced to the sources it actually compiled. -->
+  <!--
+    Record the exact production commit and the linked root as assembly metadata, so any result can be
+    traced to the sources it actually compiled.
+  -->
   <Target Name="RecordProductionProvenance" BeforeTargets="BeforeCompile" Condition="'$(AERON_PRODUCTION_ROOT)' != ''">
     <ItemGroup>
       <AssemblyMetadata Include="ProductionRoot" Value="$(AERON_PRODUCTION_ROOT)" />
@@ -68,10 +68,15 @@
     </ItemGroup>
   </Target>
 
+  <!--
+    The Phase 1 memory sources live on the unmerged PR 8 branch. S0.3 does not depend on that branch
+    being merged: it fetches the exact commit and compiles the same files. Fail the build rather than
+    silently produce a prototype that never exercised real memory code.
+  -->
   <Target Name="RequireLinkedProductionSources" BeforeTargets="BeforeCompile">
     <Error Condition="'$(AERON_PRODUCTION_ROOT)' == ''"
            Text="AERON_PRODUCTION_ROOT is required. It must point at AERON sources fetched from the pinned commit; the prototype refuses to build against a guess." />
     <Error Condition="!Exists('$(AERON_PRODUCTION_ROOT)/src/Aeron.Infrastructure/Memory/Sqlite/SqliteMemoryStore.cs')"
-           Text="Phase 1 memory sources are missing under '$(AERON_PRODUCTION_ROOT)/src/Aeron.Infrastructure/Memory'. Fetch the pinned commit (PR #8 head at audit time) before building; the prototype will not run against absent memory code." />
+           Text="Phase 1 memory sources are missing under '$(AERON_PRODUCTION_ROOT)/src/Aeron.Infrastructure/Memory'. Fetch the pinned commit (PR 8 head at audit time) before building; the prototype will not run against absent memory code." />
   </Target>
 </Project>

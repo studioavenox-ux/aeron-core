@@ -1,18 +1,20 @@
-# AERON D2-10 S0.3 prototype test project. NON-PRODUCTION.
-#
-# Same non-production rules as ../Prototype.TestKit/Prototype.TestKit.proto:
-#   - not in Aeron.sln; named .proto so no build tool sees a .csproj in the repository;
-#   - all packages PrivateAssets="all";
-#   - the only ProjectReference is the prototype harness itself.
-#
-# The workflow materialises this file into <repo>/bin/s0-3/prototype/Prototype.Tests/Prototype.Tests.csproj,
-# a path the architecture test treats as build output. Nothing is created inside src/ or tests/.
-
+<!--
+  AERON D2-10 S0.3 prototype test project. NON-PRODUCTION.
+  Same non-production rules as ../Prototype.TestKit/Prototype.TestKit.proto:
+    * not in Aeron.sln; named .proto so no build tool sees a .csproj in the repository;
+    * all packages PrivateAssets="all";
+    * the only ProjectReference is the prototype harness itself.
+  The workflow copies this file, unmodified, into bin/s0-3/prototype/Prototype.Tests and renames
+  it to Prototype.Tests.csproj, a path the architecture test treats as build output. Nothing is
+  created inside src/ or tests/.
+-->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <!-- Explicit entry point (PrototypeEntryPoint) for the report shim. Without this the test SDK
-         generates its own Main and the two collide. VSTest still discovers the tests normally. -->
+    <!--
+      Explicit entry point (PrototypeEntryPoint) for the evidence report shim. Without this the test
+      SDK generates its own Main and the two collide. VSTest still discovers the tests normally.
+    -->
     <OutputType>Exe</OutputType>
     <GenerateProgramFile>false</GenerateProgramFile>
     <RootNamespace>Aeron.Prototypes.D210.Tests</RootNamespace>
@@ -25,8 +27,7 @@
     <AnalysisLevel>10.0</AnalysisLevel>
     <IsPackable>false</IsPackable>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
-    <!-- xUnit's own analyzers are noisy about theory data shapes; the prototype keeps warnings as errors
-         for the product code it links, and this is the test host only. -->
+    <!-- Test host only: xUnit's own analyzers flag theory data shapes that are fine here. -->
     <NoWarn>$(NoWarn);xUnit1031;xUnit2013</NoWarn>
   </PropertyGroup>
 
@@ -37,8 +38,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Points at the materialised name. The workflow renames *.proto -> *.csproj before building, so
-         this is the only form MSBuild ever evaluates. -->
+    <!--
+      Names the materialised project file. The workflow renames *.proto to *.csproj before building,
+      so this is the only form MSBuild ever evaluates.
+    -->
     <ProjectReference Include="../Prototype.TestKit/Prototype.TestKit.csproj" />
   </ItemGroup>
 </Project>
