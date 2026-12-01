@@ -140,14 +140,21 @@ public static class Sqlite3McNative
     public static string BoundProviderName() => SQLitePCL.raw.GetNativeLibraryName();
 
     /// <summary>
-    /// Attempts to replace the bound provider with the stock bundled one and reports whether the binding
-    /// changed. It must not: SQLitePCL freezes its provider on first use. This is what makes a bundle's
-    /// Batteries_V2.Init() harmless under a running process.
+    /// Attempts to replace the bound provider and reports whether the binding changed. It must not:
+    /// SQLitePCL freezes its provider on first use, which is why a bundle's <c>Batteries_V2.Init()</c>
+    /// cannot swap the engine under a running process.
     /// </summary>
+    /// <remarks>
+    /// The stock <c>SQLite3Provider_e_sqlite3</c> is deliberately not referenced here. That type ships in
+    /// SQLitePCLRaw.provider.e_sqlite3 and is absent by design: naming it would mean the prototype needs
+    /// the stock provider's assembly to prove it is not using it. A second instance of the SQLite3MC
+    /// provider is the honest substitute - same freeze rule, no extra package, and no chance of this
+    /// test passing because the stock engine happened to be present.
+    /// </remarks>
     public static bool TryReplaceProvider()
     {
         var before = BoundProviderName();
-        SQLitePCL.raw.SetProvider(new SQLitePCL.SQLite3Provider_e_sqlite3());
+        SQLitePCL.raw.SetProvider(new SQLitePCL.SQLite3Provider_e_sqlite3mc());
         return !string.Equals(before, BoundProviderName(), StringComparison.Ordinal);
     }
 
