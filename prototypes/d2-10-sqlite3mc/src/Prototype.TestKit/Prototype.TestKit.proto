@@ -60,6 +60,12 @@
     <Compile Include="$(AERON_PRODUCTION_ROOT)/src/Aeron.Infrastructure/AppPaths.cs" LinkBase="Production/Infrastructure" />
     <Compile Include="$(AERON_PRODUCTION_ROOT)/src/Aeron.Infrastructure/WindowsAclHelper.cs" LinkBase="Production/Infrastructure" />
     <Compile Include="$(AERON_PRODUCTION_ROOT)/src/Aeron.Infrastructure/SystemServices.cs" LinkBase="Production/Infrastructure" />
+    <!--
+      Production logging, used live in X-01 to show that the real logger still writes while encrypted
+      memory is open. It compiles in the prototype process without SecureConfigStore or DPAPI: those are
+      only needed by the composition root, not by the logger or the database service.
+    -->
+    <Compile Include="$(AERON_PRODUCTION_ROOT)/src/Aeron.Infrastructure/RedactingLogger.cs" LinkBase="Production/Infrastructure" />
     <Compile Include="$(AERON_PRODUCTION_ROOT)/src/Aeron.Infrastructure/SqlitePersistence.cs" LinkBase="Production/Infrastructure" />
     <Compile Include="$(AERON_PRODUCTION_ROOT)/src/Aeron.Infrastructure/Memory/**/*.cs" LinkBase="Production/Memory" />
   </ItemGroup>
