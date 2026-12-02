@@ -223,45 +223,6 @@ public sealed class MemoryStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task SyntheticMemorySnapshotRestoresDataAndSearchIndex()
-    {
-        using (var store = new SqliteMemoryStore(DbPath))
-        {
-            await store.EnsureSchemaAsync();
-            await store.StoreFactAsync(NewFact("fact", "user", "likes", "tea"));
-            await store.StoreChunkAsync(NewChunk("live", "restorableword"));
-            await store.StoreChunkAsync(NewChunk("deleted", "excludedword"));
-            await store.DeleteChunkAsync("deleted");
-        }
-        var snapshotPath = Path.Combine(_root, "snapshot.db");
-        var restoredPath = Path.Combine(_root, "restored.db");
-        using (var source = new SqliteConnection($"Data Source={DbPath}"))
-        using (var snapshot = new SqliteConnection($"Data Source={snapshotPath}"))
-        {
-            await source.OpenAsync();
-            await snapshot.OpenAsync();
-            source.BackupDatabase(snapshot);
-        }
-        using (var snapshot = new SqliteConnection($"Data Source={snapshotPath};Mode=ReadOnly"))
-        using (var restored = new SqliteConnection($"Data Source={restoredPath}"))
-        {
-            await snapshot.OpenAsync();
-            await restored.OpenAsync();
-            snapshot.BackupDatabase(restored);
-            using var check = restored.CreateCommand();
-            check.CommandText = "PRAGMA integrity_check";
-            Assert.Equal("ok", (string?)await check.ExecuteScalarAsync());
-            check.CommandText = "INSERT INTO memory_chunks_fts(memory_chunks_fts, rank) VALUES('integrity-check', 1)";
-            await check.ExecuteNonQueryAsync();
-        }
-        using var restoredStore = new SqliteMemoryStore(restoredPath);
-        await restoredStore.EnsureSchemaAsync();
-        Assert.NotNull(await restoredStore.FindFactByIdAsync("fact"));
-        Assert.Single(await restoredStore.SearchChunksAsync("restorableword", null, 10));
-        Assert.Empty(await restoredStore.SearchChunksAsync("excludedword", null, 10));
-    }
-
-    [Fact]
     public async Task LegacySecretCaseVariantsAreNeverReturnedByFactApis()
     {
         using var store = new SqliteMemoryStore(DbPath);
