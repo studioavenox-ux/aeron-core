@@ -4,7 +4,8 @@
 > **Mission:** R0 — Repository Reconciliation and Governance Stabilisation
 > **Authoritative input:** `AERON_SEASON_2_TECHNICAL_AUDIT.md` (Season 2 Mission 01)
 > **Report date:** 2026-12-05
-> **Canonical integration branch:** `arena/r0-integration` @ `c1c8b00` (local only — **not pushed**)
+> **Canonical integration branch:** `arena/r0-integration` @ `ff16d1b` (local only — **not pushed**)
+> **Revision note (2026-12-05, Mission 03):** the six commits created during Mission 02 were destroyed by an environment re-clone and the branch was rebuilt byte-exactly. The commit SHAs changed; the tree content did not. See §1.5.
 > **Audited base:** `arena/68a93c3b-aeron-core` @ `ea7b46d` · `main` @ `149c80f`
 > **Mutation policy:** local commits and local validation only. **No push, no PR create/close/merge, no GitHub setting change** was performed. Every item requiring owner authorisation is listed as such and left undone.
 
@@ -22,6 +23,51 @@ The audit's §2.1 topology was derived from the GitHub API because the local clo
 | "33 ahead / 34 behind" | `git rev-list --left-right --count origin/main...ea7b46d` = **34 main-only / 33 dev-only** | ✅ correct (ordering was ambiguous) |
 | `arena/9c2318d0` "carries an owner-verified APEX-01 result with no pull request" | `5ea7e41` is the **first commit of the PR #3 line** and is an ancestor of PR #3's head `857b320` | ✅ correct — and it means **no separate merge is needed** |
 | PR #1 "redundant / dirty" | PR #1 head `ffcabbb` and PR #2 head `1a32b5b` have **byte-identical trees** | ✅ correct, now proven |
+
+#### Definitive merge-base determination (Mission 03, 2026-12-05)
+
+Two candidate SHAs appeared in the execution history: `c8c9dc1` and `33bbd6a`. The
+question is settled by the following commands, run against the **full** history
+(`git fetch --unshallow`, all 13 remote branches fetched):
+
+```
+$ git merge-base --all origin/main ea7b46d
+33bbd6a96a074dadf0ee7f96a45412a83745c4eb
+
+$ git merge-base --is-ancestor c8c9dc1 origin/main ; echo $?
+1                      # non-zero: c8c9dc1 is NOT an ancestor of main
+
+$ git merge-base --is-ancestor c8c9dc1 ea7b46d ; echo $?
+0                      # zero: c8c9dc1 IS an ancestor of the development line
+
+$ git branch -a --contains c8c9dc1
+  arena/68a93c3b-aeron-core
+  remotes/origin/arena/1a69006b-aeron-core
+  remotes/origin/arena/64f6701f-aeron-core
+```
+
+Independently corroborated by the GitHub compare API:
+
+```
+$ gh api repos/studioavenox-ux/aeron-core/compare/main...ea7b46d \
+    --jq '.merge_base_commit.sha, .ahead_by, .behind_by'
+33bbd6a96a074dadf0ee7f96a45412a83745c4eb   33   34
+```
+
+**Conclusion: the merge base is `33bbd6a96a074dadf0ee7f96a45412a83745c4eb`** — the
+merge of PR #7 (`Merge pull request #7 from studioavenox-ux/arena/878fc55f-aeron-core`,
+2026-11-28). `c8c9dc1` is **not** a merge base and must never be recorded as one.
+
+**Why `c8c9dc1` was mistaken for one.** `c8c9dc1` is the **first parent** of `ea7b46d`
+(`git log -1 --format='%p' ea7b46d` → `c8c9dc1 956402f`), while the first parent of
+`947df7a` on `main`'s line is `33bbd6a`. In `git log --graph` output the two lines are
+drawn in adjacent columns, so `c8c9dc1` renders in a column that visually aligns with
+`main`'s line and reads as if it were shared. It is not: `c8c9dc1` exists only on the
+development line, and `main` never contained it.
+
+For reference, the merge base of `main` and **PR #3's** head `857b320` is
+`24d0804b445b429909dd16068da7e00cccc603a0` (the PR #2 merge) — a different question,
+asked by the merge itself.
 
 ### 1.2 Recovered topology
 
@@ -63,7 +109,7 @@ keeps `main` and the development line independently readable.
 
 | Property | Value |
 |---|---|
-| Canonical branch | `arena/r0-integration` @ `c1c8b00` (local) |
+| Canonical branch | `arena/r0-integration` @ `ff16d1b` (local) |
 | Commits on canonical branch | 108 |
 | Files in canonical tree | 233 |
 | `origin/main` is an ancestor | ✅ **YES** |
@@ -95,7 +141,7 @@ Local branch set after this mission:
 
 | Branch | Tip | Role |
 |---|---|---|
-| `arena/r0-integration` | `c1c8b00` | **Canonical.** All R0 work. |
+| `arena/r0-integration` | `ff16d1b` | **Canonical.** All R0 work. |
 | `arena/68a93c3b-aeron-core` | `ea7b46d` | Season 2 audit branch (Mission 01). Unchanged. |
 | `main` | `149c80f` | Unchanged. `origin/main` is an ancestor of the canonical branch. |
 
@@ -195,11 +241,68 @@ Five commits, all additive:
 
 | SHA | Purpose |
 |---|---|
-| `2680b0a` | Merge `origin/main` into the integration branch (2 conflicts resolved — §4) |
+| `7432556` | Merge `origin/main` into the integration branch (2 conflicts resolved — §4) |
+| `6b3974c` | Merge PR #3 (close-to-tray fix + owner APEX evidence) |
+| `5bd8355` | `docs(m2): open the missing D2-11 register entry (R0)` |
+| `49efe4b` | `docs: reconcile documentation with the implemented state (R0)` |
+| `f31948f` | `docs: add the Season 2 Mission 01 technical audit` |
+| `ff16d1b` | `docs: add the R0 stabilisation report` |
+
+### 3.5 Incident record — environment re-clone (2026-12-05 16:13 UTC)
+
+**What happened.** Between Mission 02 and Mission 03 the repository's `.git` directory was
+**replaced by a fresh clone** of the same remote. The reflog records the event and nothing
+before it:
+
+```
+ea7b46d HEAD@{2026-12-05 16:13:12 +0000}: checkout: moving from main to arena/68a93c3b-aeron-core
+149c80f HEAD@{2026-12-05 16:13:11 +0000}: clone: from https://github.com/studioavenox-ux/aeron-core.git
+```
+
+The six Mission 02 commits were destroyed and their objects were unrecoverable
+(`git fsck` reported no dangling commits; there is no `objects/info/alternates`).
+
+| Destroyed SHA | Purpose |
+|---|---|
+| `2680b0a` | Merge `origin/main` into the integration branch |
 | `f8d0b9c` | Merge PR #3 (close-to-tray fix + owner APEX evidence) |
 | `c556bcc` | `docs(m2): open the missing D2-11 register entry (R0)` |
 | `0b32cf4` | `docs: reconcile documentation with the implemented state (R0)` |
 | `c1c8b00` | `docs: add the Season 2 Mission 01 technical audit` |
+| `c95f0bf` | `docs: add the R0 stabilisation report` |
+
+**What was recovered.** Every one of those changes survived in the **working tree** — 18
+modified tracked files and 5 untracked paths. Nothing was lost. A safety commit
+(`r0-recovery-snapshot` @ `8e9f404`) was created to place that surviving content inside the
+object database so it could not be lost again.
+
+**How the branch was rebuilt.** The branch was reconstructed from `ea7b46d` by repeating the
+same two merges with the same conflict resolutions and re-applying the same four commits. The
+reconstruction is **byte-exact**:
+
+| Tree | SHA |
+|---|---|
+| Rebuilt canonical branch `ff16d1b` | `1a268b24f2f86e56ea689cbc5a8a6983e2f8d3fa` |
+| Recovery snapshot `8e9f404` | `1a268b24f2f86e56ea689cbc5a8a6983e2f8d3fa` |
+
+Identical tree SHAs. 234 files in both. The two conflicts re-occurred identically and were
+resolved with the preserved content, verified by SHA-256 on the two resolved files.
+
+**Consequences and mitigations.**
+
+1. **The commit SHAs changed.** The table in §3.4 now lists the rebuilt SHAs. This has **no**
+   external consequence: nothing was ever pushed, so no published SHA, PR, or CI run reference
+   is broken. The only SHAs that appear in external records (`47143810190` @ `ea7b46d`,
+   `46564275032` @ `154510b`, `46346515367` @ `e7832c2`) refer to upstream commits that are
+   **unchanged and still reachable**.
+2. **The merge-base question is unaffected.** `33bbd6a` remains the merge base of `main` and
+   the development line, and it is an upstream commit that was never rewritten.
+3. **The branch must still be validated by CI.** The rebuilt branch has the same content but
+   has never been compiled. This was already true before the incident.
+4. **`r0-recovery-snapshot` should be deleted** once the canonical branch is published and
+   verified — it is a redundant safety copy. Deleting a branch is an Owner act and has
+   **not** been performed.
+
 
 ---
 
@@ -570,7 +673,7 @@ SecurityTestsExecuted=96 | TotalPassed=223
 Aeron.Desktop.exe verified (162816 bytes, win-x64 Release)
 ```
 
-**This result does NOT cover the canonical branch.** The canonical branch `c1c8b00` contains
+**This result does NOT cover the canonical branch.** The canonical branch `ff16d1b` contains
 everything `ea7b46d` contains, **plus** PR #3's two desktop facts, **plus** the two merge
 commits, **plus** the D2-11 and documentation changes. Only the first two items affect test
 count; the rest are documentation. The branch must be run in CI before any claim is made.
@@ -674,11 +777,11 @@ requires the Owner.**
 ## 11. R0 acceptance criteria
 
 The 16 criteria from `AERON_SEASON_2_TECHNICAL_AUDIT.md` §12.2, assessed against the canonical
-branch `arena/r0-integration` @ `c1c8b00`.
+branch `arena/r0-integration` @ `ff16d1b`.
 
 | # | Criterion | Status | Evidence |
 |---|---|---|---|
-| **R0-1** | Exactly one branch is canonical for AERON development | ✅ **MET** | `arena/r0-integration` @ `c1c8b00` is designated; `main` is an ancestor of it; the other 12 remote branches are archived and unreferenced (§2) |
+| **R0-1** | Exactly one branch is canonical for AERON development | ✅ **MET** | `arena/r0-integration` @ `ff16d1b` is designated; `main` is an ancestor of it; the other 12 remote branches are archived and unreferenced (§2) |
 | **R0-2** | The canonical branch contains **both** `src/Aeron.Infrastructure/Memory/**` and `docs/foundation/S0.3-*.md` | ✅ **MET** | Both present: 16 memory files; `S0.3-AUDIT-AND-PLAN.md` + `S0.3-SQLITE3MC-INTEGRATION-REPORT.md` brought in by the `main` merge |
 | **R0-3** | `git diff main..HEAD` between the canonical branch and `main` shows **no** memory, spike or S0.3 file | ⚠️ **MET IN SUBSTANCE, NOT IN FORM** | The canonical branch **contains** both sides, and `main` is an ancestor of it — so the canonical branch is a strict superset and nothing is stranded. The literal form cannot be satisfied because the mission forbids merging into `main`. `git diff main..arena/r0-integration` shows the memory/spike/S0.3 files as **additions**, i.e. `main` is missing them. Closing this literally requires the Owner's merge of the canonical branch into `main`. |
 | **R0-4** | `D2-10-SPIKE-REPORT.md` contains both the §1–§9 lineage and the newer §10 evidence, with no silent overwrite | ✅ **MET** | §10 at line 281; §1–§9 preserved; 14 references to runs `46287766779`/`46274363108` and 8 to `46346515367` retained (§4.1) |
