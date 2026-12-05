@@ -70,7 +70,7 @@ Vocabulary matches the completion directive: `COMPLETE`, `PARTIAL`, `BLOCKED`,
 | 1 | Authorized security components implemented | `PARTIAL` | Kernel implemented (`M2-IMPLEMENTED-ARCHITECTURE.md` §1); Owner MFA and vault storage blocked by open Owner decisions |
 | 2 | Production composition wired correctly | `COMPLETE` (code) | `SecurityComposition.CreateKernel` called by `AeronFoundationHost.Create` before lifecycle start |
 | 3 | Enforcement integrated with the real action boundary | `COMPLETE` (in-scope actions) | `ActionDispatcher` is the only side-effect gateway; no G1–G4/L2 dispatch exists in M2 |
-| 4 | All required Owner decisions resolved | `BLOCKED` | 10 open entries in `M2-DECISION-REGISTER.md` |
+| 4 | All required Owner decisions resolved | `BLOCKED` | 12 open entries in `M2-DECISION-REGISTER.md` (10 `UNRESOLVED` top-level entries `D2-02`–`D2-11`, plus the `D2-01-T1` and `D2-01-T2` sub-entries); `D2-01` is `RESOLVED (CONDITIONAL)` with implementation not authorized |
 | 5 | No unresolved critical security gaps | `BLOCKED` | D2-01/04/07/08 are security-critical and open |
 | 6 | Release build zero warnings/errors | `PENDING CI` | Not executed here; no .NET SDK in this environment |
 | 7 | All automated tests pass | `PENDING CI` | Test sources authored; execution unverified here |

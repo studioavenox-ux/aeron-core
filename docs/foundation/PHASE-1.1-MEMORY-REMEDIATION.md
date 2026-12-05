@@ -8,4 +8,4 @@
 
 Backup generation and backup restoration are separate capabilities. The existing plaintext Foundation pre-migration backup generation is unchanged. A production restore lifecycle is unsupported; no restoration safety guarantee is claimed. The previous experimental staging and replacement design had an unresolved validation-to-replacement race and has been removed. **Do not restore databases using that unverified path.** A new restoration architecture requires a separate design and security review before implementation or operational use.
 
-D2-10 remains UNRESOLVED; D2-11 remains proposed and not created. Production persistent memory remains disabled. Nugget sensitivity access is a separate security follow-up requiring Owner review.
+D2-10 remains UNRESOLVED; D2-11 is now an open register entry (`UNRESOLVED`, opened 2026-12-05 under R0) with no Owner decision recorded. Production persistent memory remains disabled. Nugget sensitivity access is a separate security follow-up requiring Owner review.

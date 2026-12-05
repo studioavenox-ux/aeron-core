@@ -73,7 +73,7 @@ These are not approved and are not requirements already accepted:
 - Owner accepts or rejects the SQLCipher checkpoint-on-close write (§3.9) and the SQLCipher temp-file result (§3.8).
 - Owner names a maintenance model (§5 below) and accepts or rejects OD-3.
 - Power-loss test on a real or VM target, not process kill.
-- Key management design (separate decision, D2-11), not started.
+- Key management design (separate decision, D2-11 — register entry open and `UNRESOLVED` since 2026-12-05), not started.
 - Native diagnostic routing decided.
 
 ## 5. Maintenance proposal (PROPOSED, not approved)
