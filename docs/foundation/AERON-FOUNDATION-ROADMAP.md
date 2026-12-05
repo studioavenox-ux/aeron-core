@@ -3,7 +3,7 @@
 > Copyright (c) 2026 Avenox Studio. All Rights Reserved.
 
 - **Status:** `PROPOSED`. This roadmap is a recommendation for Owner review. It does not start any milestone, does not authorise any import, and does not change the decision register.
-- **Milestones referenced** (M1–M11) follow the existing AERON plan. Current state: M1 and M2 complete, with M2 CI at 142 tests passing. M3 onward not started.
+- **Milestones referenced** (M1–M11) follow the existing AERON plan. Current state: M1 and M2 **code implemented and CI-verified** (223 tests passing, 0 failed, run `47143810190` at `ea7b46d`), but **M2 is not Owner-accepted** — 12 entries remain open in `docs/specifications/M2/M2-DECISION-REGISTER.md`. Memory is a production-disabled prototype. M3 onward not started.
 - **Basis:** [MULTI-REPOSITORY-RESEARCH.md](MULTI-REPOSITORY-RESEARCH.md), [COMPLETE-COMPONENT-ADOPTION-MATRIX.md](COMPLETE-COMPONENT-ADOPTION-MATRIX.md), [SECURITY-AND-LICENSING-REVIEW.md](SECURITY-AND-LICENSING-REVIEW.md), [ARCHITECTURE-INTEGRATION-PLAN.md](ARCHITECTURE-INTEGRATION-PLAN.md), [REPLACEMENT-AND-MIGRATION-PLAN.md](REPLACEMENT-AND-MIGRATION-PLAN.md).
 
 ---

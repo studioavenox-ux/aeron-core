@@ -13,7 +13,7 @@ namespace Aeron.Infrastructure.Memory;
 /// </remarks>
 public enum MemoryStorageMode
 {
-    /// <summary>Memory is off. No store is opened and every memory operation returns MEMORY_DISABLED. Default.</summary>
+    /// <summary>Memory is off. No store is opened and every memory operation returns MEMORY_UNAVAILABLE. Default.</summary>
     Disabled = 0,
 
     /// <summary>SQLite in process memory only. Nothing is written to disk. Intended for synthetic test data and the session.</summary>

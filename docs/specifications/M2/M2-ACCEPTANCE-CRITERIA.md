@@ -7,6 +7,16 @@
 > measured state of each acceptance gate against the code that now exists. No gate below is
 > marked passed on the basis of a build or test run performed by an agent in a sandbox
 > without a .NET SDK: those gates stay `PENDING CI` until GitHub Actions reports them.
+>
+> **Updated 2026-12-05 (R0).** GitHub Actions has now reported. Gates 6, 7 and 8 are
+> recorded as `SATISFIED (CI)` on the strength of Windows CI run `47143810190` at
+> `ea7b46d` (17/17 steps; 223 passed, 0 failed across 5 suites; Release build with
+> warnings-as-errors and zero warnings). Gate 9 is recorded as `SATISFIED (APEX)` on the
+> strength of the owner-verified `AT-M1-APEX-01`…`05` results in
+> `docs/milestones/M1-APEX-VERIFICATION.md`. The R0 reconciliation branch
+> (`arena/r0-integration`, head `f8d0b9c`) additionally merges PR #3's two desktop
+> facts; it has **not** been run in CI and therefore has **no** verified result of its
+> own. Gates 1–5 and 10 are unaffected by the CI evidence and remain as recorded.
 
 ## 1. Spec-pack v1.1 acceptance criteria
 
@@ -72,10 +82,10 @@ Vocabulary matches the completion directive: `COMPLETE`, `PARTIAL`, `BLOCKED`,
 | 3 | Enforcement integrated with the real action boundary | `COMPLETE` (in-scope actions) | `ActionDispatcher` is the only side-effect gateway; no G1–G4/L2 dispatch exists in M2 |
 | 4 | All required Owner decisions resolved | `BLOCKED` | 12 open entries in `M2-DECISION-REGISTER.md` (10 `UNRESOLVED` top-level entries `D2-02`–`D2-11`, plus the `D2-01-T1` and `D2-01-T2` sub-entries); `D2-01` is `RESOLVED (CONDITIONAL)` with implementation not authorized |
 | 5 | No unresolved critical security gaps | `BLOCKED` | D2-01/04/07/08 are security-critical and open |
-| 6 | Release build zero warnings/errors | `PENDING CI` | Not executed here; no .NET SDK in this environment |
-| 7 | All automated tests pass | `PENDING CI` | Test sources authored; execution unverified here |
-| 8 | Windows CI green on final commit | `PENDING CI` | Requires pushed branch run |
-| 9 | Windows runtime verification | `NOT STARTED` | Requires APEX |
+| 6 | Release build zero warnings/errors | `SATISFIED` (CI) | Run `47143810190` @ `ea7b46d`: Release build with warnings-as-errors, zero warnings |
+| 7 | All automated tests pass | `SATISFIED` (CI) | Run `47143810190` @ `ea7b46d`: 223 passed, 0 failed across 5 suites |
+| 8 | Windows CI green on final commit | `SATISFIED` (CI) | Run `47143810190` @ `ea7b46d`: 17/17 steps successful. **Pending for the R0 reconciliation branch** (`arena/r0-integration`), which has not been run in CI |
+| 9 | Windows runtime verification | `SATISFIED` (APEX) | Owner-verified results for `AT-M1-APEX-01`…`05` in `docs/milestones/M1-APEX-VERIFICATION.md`; `AT-M1-APEX-04` carries an Owner-accepted deviation (≈ 280 MB against a ≤ 120 MB target) |
 | 10 | Documentation matches implementation | `COMPLETE` | Implemented architecture, decision register, and this table describe the code that exists |
 
 ### Per-area gate detail
@@ -83,7 +93,7 @@ Vocabulary matches the completion directive: `COMPLETE`, `PARTIAL`, `BLOCKED`,
 | Area | Status | Note |
 |---|---|---|
 | Architecture invariants (acyclic graph, no new packages) | `COMPLETE` | Enforced by `Aeron.Architecture.Tests` |
-| Build/CI | `PENDING CI` | See §1–§3 provenance; not run in sandbox |
+| Build/CI | `SATISFIED` (CI) | Run `47143810190` @ `ea7b46d`: build + 5 suites + publish + executable verification, 17/17 steps |
 | Default deny | `COMPLETE` | Every mapped action has explicit tests, including unknown/unversioned/secret |
 | Owner authority | `PARTIAL` | Preemption and emergency stop implemented and tested; Owner authentication blocked (D2-01) |
 | Approval | `COMPLETE` | Request, binding, expiry, cancel, deny, mismatch, replay, self-approval prevention, pre-execution revalidation all tested |

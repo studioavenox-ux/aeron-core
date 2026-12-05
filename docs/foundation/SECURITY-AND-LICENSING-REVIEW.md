@@ -90,7 +90,7 @@ Legend: **Y** = present in code read · **P** = partial · **N** = absent · **U
 
 | # | Invariant | AERON (`main`, M2) | sir-thaddeus | SenClaw | Monaw | sir-thaddeus-2 | guarded-computer-use-mcp |
 |---|---|---|---|---|---|---|---|
-| I1 | Default-deny (no grant means refuse) | Y (design; 142 tests in CI) | P (Off/Ask/Always; Always persists) | N (auto-accept rules) | P (`full_access`) | P (per-run decision check) | U |
+| I1 | Default-deny (no grant means refuse) | Y (design; 223 tests in CI at `ea7b46d`) | P (Off/Ask/Always; Always persists) | N (auto-accept rules) | P (`full_access`) | P (per-run decision check) | U |
 | I2 | Exact-parameter binding (hash over canonical args) | Y (`TryConsume(approvalId, actor, operation, exactParameters)`) | N | P (rule matchers) | Y (`compute_material_hash`, `payload_hash`) | Y (digest over exact action) | P (policy lists) |
 | I3 | Single-use, consumed atomically | Y (`TryConsume`). **Durability to be confirmed (§4, V-01)** | N | N | P (in-memory set) | N (`ReserveTool` counter only) | U |
 | I4 | Expiry | Y (design) | P (permission scopes) | P (rule TTL) | Y (`expires_at`) | Y (`Expires`) | U |
@@ -101,7 +101,7 @@ Legend: **Y** = present in code read · **P** = partial · **N** = absent · **U
 | I9 | Hash-chained, truncation-detecting audit | **Y** (`DurableAuditLedger`, checkpoints, `AUDIT_CHAIN_BROKEN`, `AUDIT_CHECKPOINT_MISSING`, `AUDIT_CHECKPOINT_MISMATCH`) | N | N | N | N | P (per segment; no checkpoint) |
 | I10 | No persistent "never ask again" for L2 actions | Y (design) | N (Always) | N (rules) | N (mode-based) | — | Y |
 | I11 | Fail closed on error or timeout | Y (design) | P (validator exception handling) | P | Y (`ask` on timeout) | Y (principle, REUSE_LEDGER) | P (deny on timeout) |
-| I12 | Redaction unconditional, before logging | Partial (3 static regexes; `RedactingLogger`) | P (9 regexes, not first in pipeline) | N | P (secret-like key filter) | — | Y (keyed-name redaction; digest weakness SL-24) |
+| I12 | Redaction unconditional, before logging | Partial (8 static regexes; `RedactingLogger`) | P (9 regexes, not first in pipeline) | N | P (secret-like key filter) | — | Y (keyed-name redaction; digest weakness SL-24) |
 | I13 | Secrets not in child environment | Y (design; to be built in M7) | N (SL-01) | N (SL-08) | Y (allowlist) | — | — |
 | I14 | Owner auth / MFA | **Blocked** (D2-01 CONDITIONAL; no MakeCredential or GetAssertion authorised) | N | N | N | P (pairing) | N |
 

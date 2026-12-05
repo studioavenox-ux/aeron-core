@@ -7,7 +7,7 @@
 > Scope: Specification development only. **Not implementation authorization.**  
 > Version: `v1.1.1`<br>
 > Session date: see Owner v1.1 request; date not independently established  
-> Implementation status: `BLOCKED` until Owner review and explicit `M2 BUILD` authorization.
+> Implementation status: the **security kernel is implemented and CI-verified** (223 passed, 0 failed at `ea7b46d`), but the **specification lock is still open**: the Owner has not approved this specification pack, and Owner MFA (`D2-01`), vault storage (`D2-05`/`D2-06`) and persistent memory (`D2-10`/`D2-11`) remain blocked on open decisions. No further implementation is authorized by this document.
 
 ## 0. Purpose and boundaries
 

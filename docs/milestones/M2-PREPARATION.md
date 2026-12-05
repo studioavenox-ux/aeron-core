@@ -6,9 +6,9 @@
 
 ## 0. Scope, authority and workspace actions
 
-- Current session branch: `arena/e01239ac-aeron-core`, based on `24d0804b445b429909dd16068da7e00cccc603a0`.
+- Current session branch: `arena/e01239ac-aeron-core`, based on `24d0804b445b429909dd16068da7e00cccc603a0`. *(Superseded 2026-12-05: this branch and its 48/48 test figure describe the M1 closeout session of 2026-11-19. The current verified Windows CI run is `47143810190` at `ea7b46d` with 223 passed, 0 failed.)*
 - PR #3 remains `OPEN`, `MERGEABLE`, `CLEAN`, head `857b3203fea13239c397113298e8b41b1dc67f93`, with `reviewDecision=""`.
-- CI run `44538313577` is `SUCCESS` with 48/48 tests.
+- CI run `44538313577` is `SUCCESS` with 48/48 tests. *(Historical figure; superseded by run `47143810190` @ `ea7b46d` — 223 passed, 0 failed.)*
 - Owner retains merge, review, release/tag, evidence-archive, and M2 implementation authority.
 - Workspace actions taken on the authorized branch only:
   - `docs/governance/DECISION_LEDGER.md` modified locally to record `D-M1-06` as `CONFIRMED`.
