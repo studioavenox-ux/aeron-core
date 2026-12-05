@@ -1,9 +1,11 @@
 # D2-10 Spike Report (S0): Self-Built SQLCipher and SQLite3MC on Windows x64
 
-> **Status: EXECUTED IN CI. NOT PASSED under the plan's own rule.**
-> One planned test was not met (S-09, temp-file bytes not inspected), and one additional test failed on both candidates (S-05c, `Password=` keyword). This is non-production evidence only. It does **not** approve D2-10, D2-11, or persistence. All decisions remain PROPOSED.
+> **Status: NOT PASSED.** The original S0 run omitted S-09 file-level scans; S0.2 added them. The latest spike run (46346515367) passed SQLite3MC's 49/49 tests but SQLCipher failed five strict acceptance tests; the overall candidate comparison is therefore not passed. See §10 for the evidence and failure analysis. This is non-production evidence only. It does **not** approve D2-10, D2-11, or persistence. All decisions remain PROPOSED.
 > Companion to `D2-10-DATA-PROTECTION-PROPOSAL.md` (Revision 2, PROPOSED).
 
+- **Relocation (S0.3):** the spike sources moved to `prototypes/d2-10-sqlite3mc/` unchanged in
+  commit `fc6a28f` on `arena/c1cac97e-aeron-core`. Paths quoted below are historical (they are still
+  exact for the commits this report describes).
 - **Branch:** `arena/64f6701f-aeron-core`
 - **Baseline:** `134324b` (production). Spike commits sit on top, in `spikes/` and `.github/workflows/d2-10-spike-windows.yml` only.
 - **Production impact:** none. `Aeron.sln`, `src/`, `tests/`, `Directory.Packages.props`, `ci-windows.yml`, and `global.json` are unchanged by the spike. No `.csproj` was added, so the architecture test's 10-project count still holds.
@@ -275,3 +277,52 @@ Interpretation: the build is reproducible **within one runner image, one toolcha
 | PR #8 | **Unmerged.** |
 
 *Executed in CI, not passed as production. Spike evidence only. No production approval for either candidate. D2-10 UNRESOLVED.*
+
+## 10. S0.2 follow-up on the current assigned branch — evidence and failure analysis
+
+This section continues the existing isolated S0.2 spike on `arena/073280ba-aeron-core`, based on `33bbd6a96a074dadf0ee7f96a45412a83745c4eb`; it does not restart S0.1 or recreate Phase 1. Initial behavioral results are from commit `2e3a908b856f1609858280227b98ec03fd18c986`. A candidate-provider follow-up at `56c24e167c90d79f34c565c6957e700187c3b12d` stopped before tests because its requested provider-package versions were unavailable (run 46344479734). The pins were corrected to the published 2.1.11 versions; the latest behavioral results are from commit `e7832c24acad33589774ecc3f83b08c2ceb71642` (run 46346515367). PR #8 remains Draft and open on its separate head `c8c9dc187c22425776374a49eba0a45c4b8a4b6b`. Production source, production dependencies, decision records, and the PR's README/notice changes were not modified.
+
+### 10.1 Latest verified Windows evidence
+
+| Item | Result |
+|---|---|
+| Initial S0.2 behavioral run | [Run 46341988154](https://github.com/studioavenox-ux/aeron-core/actions/runs/46341988154), head `2e3a908b856f1609858280227b98ec03fd18c986`: both candidate test gates failed. Its exact results are retained as historical evidence below. |
+| Provider-identity package attempt | [Run 46344479734](https://github.com/studioavenox-ux/aeron-core/actions/runs/46344479734), head `56c24e167c90d79f34c565c6957e700187c3b12d`: candidate native builds/rebuilds and hash comparisons completed, but `dotnet run` could not restore provider packages at 2.1.13 (NU1102; nearest available version 2.1.11). Neither job executed spike tests; no behavioral result. |
+| Latest S0.2 behavioral run | [Run 46346515367](https://github.com/studioavenox-ux/aeron-core/actions/runs/46346515367), head `e7832c24acad33589774ecc3f83b08c2ceb71642`: SQLite3MC passed all 49 tests; SQLCipher passed 44/49 and failed five strict tests. Its complete test summary is below. |
+| AERON Windows CI | [Run 46348392849](https://github.com/studioavenox-ux/aeron-core/actions/runs/46348392849): **passed**, .NET SDK `10.0.404`, 142 tests passed, 0 failed. This is production-branch CI evidence, not encryption approval. |
+| Path-aligned clean-Windows reproducibility | [Run 46348392792](https://github.com/studioavenox-ux/aeron-core/actions/runs/46348392792): all four independent clean-VM build jobs and both DLL/generated-input/compiler/SDK comparison jobs **passed** using the same absolute work-directory convention as the S0 workflow. This is build-comparison evidence only, not signed provenance or production readiness. |
+
+The latest run 46346515367 result annotations report:
+
+| Candidate | Count | Acceptance failures | Other verified S0.2 observations |
+|---|---:|---|---|
+| SQLite3MC 2.7.1 | 49/49 passed; 0 failed | None in this 49-test spike run | S-05c passed using `Password=` for create and reopen/read. W-10 refused pooled wrong-key access; W-11 captured 0 native-stderr characters. S-09a through S-09g and R-01 through R-09 passed. |
+| SQLCipher 4.20.0 | 44/49 passed; 5 failed | W-10, S-09a, S-09f, R-01, R-07 | S-05c passed using `Password=` for create and reopen/read. W-11 found neither key in output; stdout was 0 characters and native stderr 492. S-09b through S-09e and S-09g, and R-02 through R-06 and R-08 through R-09 passed. |
+
+Details preserved from run 46346515367:
+
+- **S-05c passed for both** after using the candidate-specific provider identity: `Password= create + reopen + readback ok`. The criterion was not relaxed.
+- **S-09 sorter spills:** SQLite3MC's one spill (4,678,028 bytes) and two concurrent-sort spills (2,839,968 and 3,114,982 bytes) were readable and contained no synthetic token. SQLCipher's one spill (4,668,908 bytes) and both concurrent-sort spills (3,108,902 and 2,539,520 bytes) contained the token. S-09b observed no temp files in memory mode; S-09c and S-09d found no token in journal/database and WAL/SHM/database files; S-09e found no token in post-backup files. These results do not excuse SQLCipher's file-backed-sort failures.
+- **In-flight backup and crash recovery:** S-09g passed for both: SQLCipher recorded 16 complete in-flight scans and SQLite3MC 3, with no token in the scanned source/destination/journal files. R-09 passed for both: the child was killed after 17 copied pages; source remained intact and the destination restored with 16,384 rows. These are process-kill tests, not power-loss tests.
+- **R-01/R-07:** SQLCipher R-01 still reported that the wrong-key attempt modified the database. R-07 narrows the first observed byte change to connection dispose: bytes were unchanged after open, wrong `PRAGMA key`, and failed read (SQLite 26), then changed at dispose. The correct-key R-08 control also changed bytes at dispose and reopened with 500 rows. This does not establish the precise mechanism or make R-01 pass; the no-modification criterion remains failed as written.
+- **Native diagnostics:** W-11 found no key in captured output for either candidate. SQLCipher did emit 492 characters on native stderr; the probe checks key absence, not whether every diagnostic is appropriate for production logging.
+
+### 10.2 Reproducibility comparison and limits
+
+The S0 workflow's same-job SQLCipher build/rebuild matched at SHA-256 `bbd7ce555d53a67ce97ba291352cb4df8d6abe18104608f4bac2ae9715b9bbb7` in runs 46341988154 and 46346515367. Earlier clean-VM runs 46341988255, 46344479725, and 46346515340 used `$RUNNER_TEMP/d2-10-clean-build` and produced byte-identical pairs at `deb7cec0d366bb3b946d6bd53a33254b83c6456534816b9ef4a19f6ccc4e565b`, which differed from the S0 workflow. We aligned the reproducibility workflow to use S0's `$RUNNER_TEMP/d2-10-build` path. In the resulting [run 46348392792](https://github.com/studioavenox-ux/aeron-core/actions/runs/46348392792), the two independent SQLCipher VM builds matched at `bbd7ce555d53a67ce97ba291352cb4df8d6abe18104608f4bac2ae9715b9bbb7`, equal to the S0 hash. This supports work-directory path sensitivity as the explanation for the earlier difference, although the exact byte-level source was not isolated and the manifests/raw logs were not available for inspection here. SQLite3MC matched at `99866cd0a5378081b55856a3eef33a3a94b4c1d37328d480df887120a44dec4f` across the same workflows. The aligned independent clean-pair comparisons passed; this remains reproducibility evidence for these pinned inputs/toolchains, not signed provenance or a guarantee across arbitrary runner images or paths.
+
+GitHub's check annotations and job summaries were readable. I attempted to download the Actions artifact ZIPs and job logs, but the signed `actions-results` blob-host requests returned EOF from this sandbox. The exact per-test and hash details above are taken from the complete check annotations; runner manifests and raw logs were not independently inspected here.
+
+### 10.3 Failure investigation and spike-only follow-up
+
+**S-05c — provider identity, not a change to the acceptance test.** Microsoft.Data.Sqlite.Core `10.0.15` checks `SQLitePCLRaw.raw.GetNativeLibraryName()` before processing `Password=`. Its [`SQLitePCLExtensions` source](https://github.com/dotnet/efcore/blob/v10.0.15/src/Microsoft.Data.Sqlite.Core/Extensions/SQLitePCLExtensions.cs) marks `e_sqlite3` as not encryption-capable and `e_sqlcipher` / `e_sqlite3mc` as encryption-capable; [`SqliteConnectionInternal`](https://github.com/dotnet/efcore/blob/v10.0.15/src/Microsoft.Data.Sqlite.Core/SqliteConnectionInternal.cs) throws before issuing `PRAGMA key` when the provider name is rejected. The spike had loaded both encrypted candidates through the generic `e_sqlite3` provider, so the old S-05c failure was a managed-provider identity mismatch, not evidence that the native key path itself failed. The spike now selects the candidate-specific `e_sqlcipher` or `e_sqlite3mc` provider while resolving its native import to the same self-built DLL; S-05c creates, closes, reopens, and reads using `Password=` both times. The criterion is unchanged. The initial provider package pins at 2.1.13 failed restore in run 46344479734; after correcting them to the published 2.1.11 packages, run 46346515367 recorded S-05c **PASS for both candidates** (`Password= create + reopen + readback ok`). This is test evidence only, not production approval.
+
+**W-10 — pooling remains unsafe for SQLCipher in the tested path.** With `Pooling=True` and the key supplied after open via `PRAGMA key` (therefore absent from the connection string), SQLCipher returned the protected row to the wrong-key connection in runs 46341988154 and 46346515367. SQLite3MC refused it in both runs. Microsoft.Data.Sqlite's [`SqliteConnectionFactory`](https://github.com/dotnet/efcore/blob/v10.0.15/src/Microsoft.Data.Sqlite.Core/SqliteConnectionFactory.cs) indexes pool groups by connection string, and [`SqliteConnectionPool`](https://github.com/dotnet/efcore/blob/v10.0.15/src/Microsoft.Data.Sqlite.Core/SqliteConnectionPool.cs) returns previously pooled native connections; the test repeats the same connection string while changing only its later `PRAGMA key`. `OpenGuarded` disables provider pooling. The harness refinement now records wrong-key access and checks correct-key recovery before failing; run 46346515367 validated that behavior. SQLCipher still fails W-10; the observed wrong-key read remains a strict failure, not a pass.
+
+**S-09 — plaintext file-backed sorter spill remains a SQLCipher acceptance failure.** The harness explicitly forces `PRAGMA temp_store=FILE` for S-09a and S-09f; the observed `etilqs_*` files contained the token. The memory-mode observation is not a substitute for these criteria. The precise native implementation cause has not been proven, and no criterion was relaxed.
+
+**R-01/R-07 — close-time write remains unresolved.** The stage trace and correct-key control show a write on dispose in both sequences. It is therefore not isolated to the wrong key, but R-01 still fails its strict no-file-change assertion. Do not reclassify it as a pass or assume a specific checkpoint mechanism without further evidence.
+
+The follow-up remains confined to `spikes/d2-10-sqlcipher/` and the separate non-production workflows. The spike still uses `OpenGuarded` to reserve new files with `CreateNew`, open in `ReadWrite` mode with pooling disabled, apply `PRAGMA key` as the first SQL statement, verify a read before returning a connection, and emit sanitized failures. S-09 treats unreadable files as inconclusive, requires observed WAL/SHM/journal coverage, scans during backup, and fails closed on incomplete watcher coverage. R-09 interrupts SQLite's incremental backup API in a child process; child keys remain environment-only.
+
+**Status:** the latest behavioral run passed SQLite3MC 49/49 and SQLCipher 44/49. The provider-identity issue is resolved in the spike test harness and S-05c passes for both, but SQLCipher still fails W-10, S-09a, S-09f, R-01, and R-07. Aligning clean-runner work paths made the independent SQLCipher hash match the S0 hash; this supports path sensitivity, but does not establish signed provenance or arbitrary-environment reproducibility. A 49/49 SQLite3MC spike result is not production approval or a candidate selection. D2-10 remains **UNRESOLVED**; D2-11 remains separate and proposed; OD-1 through OD-8 remain unapproved; persistent memory remains disabled. No candidate is approved or selected for production. PR #8 remains Draft and unmerged.
