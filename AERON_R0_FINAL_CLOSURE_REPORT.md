@@ -4,8 +4,10 @@
 **Repository:** `studioavenox-ux/aeron-core`
 **Remote URL:** `https://github.com/studioavenox-ux/aeron-core.git`
 **Canonical branch:** `arena/r0-integration`
-**Published tip (measured at):** `14fcdd7d535b9fd5c975678420d96db9c5d4895e`
+**Substantive content tip:** `14fcdd7d535b9fd5c975678420d96db9c5d4895e` (adds the T9 verification helper)
 **Green CI run on that tip:** `47598019247` — 225 passed, 0 failed, 17/17 steps
+**Report-carrying tip:** `801f7a0` — green CI run `47598331206`, also 225/0, 17/17
+**Ahead of `main`:** 52 commits at the report tip, 51 at the substantive tip, 50 at `ed2f3fb` — *each commit that carries this report adds exactly one; the stable substantive figure is 51.*
 **Report date:** 2026-12-06
 **Mission type:** read-only assessment + tooling preparation. No GitHub mutation performed.
 
@@ -27,9 +29,9 @@ strength of work that has not been executed.
 
 ### 1.1 What changed since the last report
 
-Nothing regressed. The branch advanced from `111cc65` to `14fcdd7` through documentation commits
-that carry the R0 reports and the new T9 verification helper. **Every CI run on this branch has
-been green at 225 passed / 0 failed**, including the run on the current tip.
+Nothing regressed. The branch advanced from `111cc65` to `801f7a0` through the R0 reports and
+the new T9 verification helper. **Every CI run on this branch has been green at 225 passed /
+0 failed**, including the run on the current tip (`47598331206`).
 
 ### 1.2 The four things standing between R0 and closure
 
@@ -63,8 +65,8 @@ All values below were read from the live GitHub API during this mission.
 | Archived / disabled / fork | `false` / `false` / `false` | `GET /repos/…` |
 | Remote heads | **14** | `git ls-remote --heads origin` |
 | `main` | `149c80fd8a6833923172468bc90256cd624836c5` | `git ls-remote` |
-| `arena/r0-integration` | `14fcdd7d535b9fd5c975678420d96db9c5d4895e` | `git ls-remote` |
-| Compare `main…arena/r0-integration` | merge base `149c80f`, **ahead 51, behind 0**, status `ahead` | GitHub compare API |
+| `arena/r0-integration` | `801f7a0` (report) · `14fcdd7` (substantive content) | `git ls-remote` |
+| Compare `main…arena/r0-integration` | merge base `149c80f`, **ahead 52, behind 0**, status `ahead` | GitHub compare API |
 | Pull requests | 11 total — **8 merged, 3 open** | `GET /pulls?state=all` |
 | Open PRs | #1 (dirty), #3 (clean), #8 (draft, dirty) | `GET /pulls` |
 | Reviews across all PRs | **0** | `GET /pulls/{n}/reviews` |
@@ -81,6 +83,7 @@ All values below were read from the live GitHub API during this mission.
 
 | Run ID | Commit | Workflow | Result |
 |---|---|---|---|
+| `47598331206` | `801f7a0` | AERON Windows CI | ✅ **success** — 225/0, 17/17 |
 | `47598019247` | `14fcdd7` | AERON Windows CI | ✅ **success** — 225/0, 17/17 |
 | `47596853600` | `ed2f3fb` | AERON Windows CI | ✅ success — 225/0, 17/17 |
 | `47596687291` | `b1732a6` | AERON Windows CI | ✅ success — 225/0, 17/17 |
@@ -91,7 +94,7 @@ All values below were read from the live GitHub API during this mission.
 | `47542385131` | `111cc65` | D2-10 S0.2 Clean Windows Reproducibility (non-production) | ✅ success — 6/6 jobs |
 | `47542385176` | `111cc65` | D2-10 S0 Encryption Spike (non-production) | ⚠️ failure — SQLCipher candidate only; reproduces the documented baseline exactly (§2.2) |
 
-**Latest CI annotation (run `47598019247`):**
+**Latest CI annotation (run `47598331206`):**
 
 ```
 SDK=10.0.404 | TotalPassed=225 | Failed=0 | Suites(5):
@@ -340,14 +343,14 @@ taken during this mission, and none is claimed. The APEX rows in
 branch and predates PR #3's close-to-tray fix being in the merged tree.
 
 > The M1-era `PASS` rows are **historical evidence for an earlier tree**. They are not
-> evidence for `14fcdd7`. T9 is the re-verification of the **published** executable on the
+> evidence for `801f7a0`. T9 is the re-verification of the **published** executable on the
 > **physical** machine.
 
 ### 5.2 The artifact under test
 
 | Item | Value |
 |---|---|
-| Source | CI run `47598019247`, artifact `aeron-desktop-win-x64` |
+| Source | CI run `47598331206` (or `47598019247`), artifact `aeron-desktop-win-x64` |
 | Contents | `Aeron.Desktop.exe` — **162 816 bytes**, win-x64 Release, **framework-dependent** (`--self-contained false`, `net10.0-windows`) |
 | Runtime prerequisite | **.NET 10 LTS Windows Desktop Runtime (x64)** — `Microsoft.WindowsDesktop.App 10.0.x`. The base .NET Runtime alone is **not** sufficient for a WPF executable. |
 | Machine requirement | Windows 11 25H2+, **Build ≥ 26200** |
@@ -593,14 +596,15 @@ not.
                                                           └── b1732a6  docs: compare-API reconciliation
                                                                └── ed2f3fb  docs: ahead-count robustness
                                                                     └── 14fcdd7  scripts: the T9 verification helper
+                                                                         └── 801f7a0  docs: the R0 final closure report
 ```
 
 | Property | Value | Verified by |
 |---|---|---|
 | `origin/main` is an ancestor of the published head | **YES** | `git merge-base --is-ancestor` → exit 0 |
-| Compare `main…arena/r0-integration` | merge base **`149c80f`** (= `main` itself), **ahead 51, behind 0**, status `ahead` | GitHub compare API |
+| Compare `main…arena/r0-integration` | merge base **`149c80f`** (= `main` itself), **ahead 52, behind 0**, status `ahead` | GitHub compare API |
 | Merge type available | **Fast-forward only** — no merge commit, no conflict resolution, no history rewrite | ancestry |
-| CI on the published head | ✅ green, 225/0, 17/17 | run `47598019247` |
+| CI on the published head | ✅ green, 225/0, 17/17 | run `47598331206` |
 | Required check reported on `main` | ✅ yes — check-run `142363840192` | `GET /commits/149c80f/check-runs` |
 | Branch protection on `main` | ❌ none | §4.1 |
 | File-level differences | **47 added, 16 modified, 63 paths** | `git diff --name-status` |
@@ -645,9 +649,9 @@ not.
 ```bash
 gh pr create --base main --head arena/r0-integration \
    --title "R0: canonicalise the AERON branch topology and reconcile the decision register" \
-   --body "Fast-forward from main (149c80f). 51 commits, no conflict, no history rewrite.
+   --body "Fast-forward from main (149c80f). 52 commits, no conflict, no history rewrite.
 
-CI: AERON Windows CI run 47598019247 -- 225 passed, 0 failed, 17/17 steps.
+CI: AERON Windows CI run 47598331206 -- 225 passed, 0 failed, 17/17 steps.
 Windows executable published: Aeron.Desktop.exe, 162816 bytes, win-x64 Release.
 
 Evidence: AERON_R0_FINAL_CLOSURE_REPORT.md, AERON_R0_PUBLICATION_REPORT.md,
@@ -824,7 +828,7 @@ counted as passed.
 |---|---|
 | **Required outcome** | A green CI run on the canonical head. |
 | **Status** | **PASS** |
-| **Evidence** | Run **`47598019247`** on the published head: `TotalPassed=225 | Failed=0 | Suites(5)`, `SecurityTestsExecuted=96` (≥ 60), 225 ≥ 110, **17/17 steps green**. The check-run is `Build, Test & Publish (Windows x64 · .NET 10 LTS)`, conclusion `success`. The preflight's source-counted prediction of **225** was exact; the desktop suite moved 12/12 → 14/14, exactly PR #3's two facts. |
+| **Evidence** | Run **`47598331206`** on the published head: `TotalPassed=225 | Failed=0 | Suites(5)`, `SecurityTestsExecuted=96` (≥ 60), 225 ≥ 110, **17/17 steps green**. The check-run is `Build, Test & Publish (Windows x64 · .NET 10 LTS)`, conclusion `success`. The preflight's source-counted prediction of **225** was exact; the desktop suite moved 12/12 → 14/14, exactly PR #3's two facts. |
 | **Outstanding dependency** | None. |
 | **Owner action** | None. |
 
@@ -981,7 +985,7 @@ Nothing in this section has been executed. Each item needs a separate, explicit 
 ### 11.6 T9 physical verification — B4
 
 > **Authorise and schedule the T9 run on the APEX machine** (§5), using the published artifact
-> from run `47598019247` and the checklist in §5.4.
+> from run `47598331206` and the checklist in §5.4.
 >
 > *Record the **measured** values. A green automated sweep is not a T9 pass; the 13 manual rows
 > must each be performed and recorded.*
@@ -1020,8 +1024,8 @@ Nothing in this section has been executed. Each item needs a separate, explicit 
 
 | Closure requirement | Met? | Evidence |
 |---|---|---|
-| Successful remote Windows CI | ✅ **YES** | Run `47598019247` on the published head — 225 passed, 0 failed, 17/17 steps, executable published |
-| Verified integration branch | ✅ **YES** | Published, 51 commits ahead / 0 behind `main`, fast-forwardable, 24/24 static checks, 24 files of security posture verified |
+| Successful remote Windows CI | ✅ **YES** | Run `47598331206` on the published head — 225 passed, 0 failed, 17/17 steps, executable published |
+| Verified integration branch | ✅ **YES** | Published, 52 commits ahead / 0 behind `main`, fast-forwardable, 24/24 static checks, 24 files of security posture verified |
 | Repository privacy resolved | ❌ **NO** | Still `public`; blocked by the credential (§3, §11.1) |
 | Branch governance established | ❌ **NO** | `main` unprotected; 0 rulesets; 0 reviews (§4, §11.2) |
 | Outstanding PRs accounted for | ⚠️ **PARTIAL** | All 11 inspected and classified with preservation evidence; **none closed** because closure is forbidden without authorisation (§6, §11.3) |
