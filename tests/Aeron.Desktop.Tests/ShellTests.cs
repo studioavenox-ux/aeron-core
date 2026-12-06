@@ -26,33 +26,38 @@ public sealed class ShellTests : IDisposable
 
     private async Task<ShellViewModel> CreateShellAsync()
     {
-        _host = AeronFoundationHost.Create(AppPaths.FromRoot(_root));
-        await _host.Lifecycle.StartAsync();
+        var host = AeronFoundationHost.Create(AppPaths.FromRoot(_root));
+        _host = host;
+        await host.Lifecycle.StartAsync();
 
-        _tray = new RecordingSystemTrayService();
-        _tray.Initialize("AERON");
+        var tray = new RecordingSystemTrayService();
+        tray.Initialize("AERON");
+        _tray = tray;
 
-        _foundation = new MainWindowViewModel(
-            _host.Lifecycle,
-            _host.HealthService,
-            _host.EventBus,
-            _tray,
-            _host.Logger);
+        var foundation = new MainWindowViewModel(
+            host.Lifecycle,
+            host.HealthService,
+            host.EventBus,
+            tray,
+            host.Logger);
+        _foundation = foundation;
 
-        _security = new SecurityViewModel(_host.SecurityKernel, _host.Logger);
+        var security = new SecurityViewModel(host.SecurityKernel, host.Logger);
+        _security = security;
 
-        _shell = new ShellViewModel(
-            _foundation,
-            _security,
-            _host.SecurityKernel,
-            _host.Lifecycle,
-            _host.HealthService,
-            _host.Paths,
-            () => _host.MemoryStatus,
-            _host.Logger);
+        var shell = new ShellViewModel(
+            foundation,
+            security,
+            host.SecurityKernel,
+            host.Lifecycle,
+            host.HealthService,
+            host.Paths,
+            () => host.MemoryStatus,
+            host.Logger);
+        _shell = shell;
 
-        await _shell.RefreshAllAsync();
-        return _shell;
+        await shell.RefreshAllAsync();
+        return shell;
     }
 
     [Fact]
@@ -267,6 +272,7 @@ public sealed class ShellTests : IDisposable
         var shell = await CreateShellAsync();
 
         var settings = shell.Settings;
+        var host = _host!;
 
         Assert.True(settings.CloseToTray);
 
@@ -274,12 +280,12 @@ public sealed class ShellTests : IDisposable
         Assert.True(applied);
         Assert.False(settings.CloseToTray);
         Assert.False(shell.Foundation.CloseToTray);
-        Assert.False(_host!.Lifecycle.CurrentConfig.Window.CloseToTray);
+        Assert.False(host.Lifecycle.CurrentConfig.Window.CloseToTray);
 
         var restored = await settings.ApplyCloseToTrayAsync(true);
         Assert.True(restored);
         Assert.True(settings.CloseToTray);
-        Assert.True(_host.Lifecycle.CurrentConfig.Window.CloseToTray);
+        Assert.True(host.Lifecycle.CurrentConfig.Window.CloseToTray);
 
         // The security invariants are read-only and remain enforced.
         Assert.Equal("Enforced", settings.RemoteOnlyText);
@@ -319,6 +325,8 @@ public sealed class ShellTests : IDisposable
     public async Task Shell_WindowControlsDelegateToTheWindowControllerWithoutClosingTheProcess()
     {
         var shell = await CreateShellAsync();
+        var host = _host!;
+        var tray = _tray!;
 
         var controller = new RecordingWindowController();
         shell.AttachWindowController(controller);
@@ -333,9 +341,9 @@ public sealed class ShellTests : IDisposable
         // process stays alive and the tray icon survives.
         shell.MinimizeToTray();
         Assert.True(shell.Foundation.IsHiddenToTray);
-        Assert.Equal(AppLifecycleState.Running, _host!.Lifecycle.CurrentState);
-        Assert.True(_tray!.IsIconRegistered);
-        Assert.Equal(0, _tray.DisposeCallCount);
+        Assert.Equal(AppLifecycleState.Running, host.Lifecycle.CurrentState);
+        Assert.True(tray.IsIconRegistered);
+        Assert.Equal(0, tray.DisposeCallCount);
     }
 
     public void Dispose()

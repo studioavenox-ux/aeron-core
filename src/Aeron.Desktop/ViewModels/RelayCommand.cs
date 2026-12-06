@@ -5,7 +5,7 @@ namespace Aeron.Desktop.ViewModels;
 
 public sealed class RelayCommand : ICommand
 {
-    private readonly Action _execute;
+    private readonly Action? _execute;
     private readonly Action<object?>? _executeWithParameter;
     private readonly Func<bool>? _canExecute;
 
@@ -45,7 +45,7 @@ public sealed class RelayCommand : ICommand
             return;
         }
 
-        _execute();
+        _execute?.Invoke();
     }
 
     public void NotifyCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
