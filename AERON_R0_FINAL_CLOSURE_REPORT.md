@@ -115,7 +115,15 @@ It has **already reported on `main`'s own HEAD** (`149c80f`, check-run `14236384
 conclusion `success`), so it can be selected as a required status check without GitHub
 rejecting an unknown context name.
 
-### 2.2 The one red workflow — reviewed and accepted as the documented baseline
+### 2.2 Tip-drift note, and the one red workflow — accepted as the documented baseline
+
+**Tip-drift note.** Every commit that carries this report produces a new green run on the
+branch. The verified chain for Mission 05 is `47598019247` (`14fcdd7`, the substantive content
+tip) → `47598331206` (`801f7a0`, the tip carrying this report) — **225 passed, 0 failed, 17/17
+steps on both**. A commit made after this report was finalised carries the same result. The
+substantive claim is that **the branch is green at 225/0**, not that a particular SHA is the tip.
+
+**The one red workflow.**
 
 Run `47542385176` failed on the **SQLCipher** candidate only: **44 / 49 passed, 5 failed**
 (`R-01`, `R-07`, `W-10`, `S-09a`, `S-09f`). The **SQLite3MC** candidate in the same run passed
