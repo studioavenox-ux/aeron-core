@@ -185,6 +185,7 @@ def main() -> int:
           f"{len(renders)} renders analysed from '{directory}'.")
 
     failures = 0
+    reports: list[dict] = []
 
     for render in renders:
         try:
@@ -194,14 +195,7 @@ def main() -> int:
             failures += 1
             continue
 
-        print(
-            f"::notice title=Mission 07 screen render::{report['name']} "
-            f"{report['width']}x{report['height']} "
-            f"colours={report['colours']} "
-            f"painted={report['painted_pct']:.1f}% "
-            f"canvas={report['canvas_pct']:.1f}% "
-            f"bytes={report['bytes']}"
-        )
+        reports.append(report)
 
         # A frame that carries fewer than a handful of colours, or that is almost
         # entirely canvas, did not paint the shell.
@@ -212,6 +206,26 @@ def main() -> int:
                 f"painted={report['painted_pct']:.1f}%)."
             )
             failures += 1
+
+    # One consolidated line so the whole set of frames is visible without opening
+    # the artifact, followed by the per-frame detail.
+    if reports:
+        table = " ~ ".join(
+            f"{report['name']} {report['width']}x{report['height']} "
+            f"c={report['colours']} p={report['painted_pct']:.0f}%"
+            for report in reports
+        )
+        print(f"::notice title=Mission 07 screen renders::{table}")
+
+    for report in reports:
+        print(
+            f"::notice title=Mission 07 screen render::{report['name']} "
+            f"{report['width']}x{report['height']} "
+            f"colours={report['colours']} "
+            f"painted={report['painted_pct']:.1f}% "
+            f"canvas={report['canvas_pct']:.1f}% "
+            f"bytes={report['bytes']}"
+        )
 
     if failures:
         print(f"::error title=Mission 07 screen renders::{failures} render(s) failed the visual sanity check.")
