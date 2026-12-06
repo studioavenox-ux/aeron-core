@@ -25,6 +25,11 @@
 #   ENVIRONMENT problem, not an assertion failure, and is reported as BLOCKED.
 #   A MANUAL row is never an automated assertion and never influences the exit code.
 #
+#   Every invalid invocation also exits 2. The parameter contract is enforced in
+#   the script body rather than by the PowerShell parameter binder, because a
+#   binder rejection happens before the body runs and PowerShell maps it to exit
+#   code 1, which would be indistinguishable from a failed assertion.
+#
 #   ObserveOnly is an assertion, not a report:
 #     exactly one AERON instance running -> PASS -> exit 0
 #     no AERON instance running           -> FAIL -> exit 1
@@ -91,26 +96,26 @@
 [CmdletBinding()]
 param(
     # Path to the published, framework-dependent Aeron.Desktop.exe to verify.
-    [Parameter(Mandatory = $true)]
-    [ValidateNotNullOrEmpty()]
+    # Validated in the script body, not by the parameter binder, so that every
+    # invalid invocation exits 2 (the script could not run) rather than 1.
     [string]$ExecutablePath,
 
     # Number of hide/restore cycles to exercise. 0 disables the cycle test.
-    [ValidateRange(0, 50)]
-    [int]$HideRestoreCycles = 5,
+    # Valid range: 0-50.
+    [string]$HideRestoreCycles = '5',
 
     # Seconds to wait after each launch before asserting the process is alive and stable.
-    [ValidateRange(2, 60)]
-    [int]$StartupSettleSeconds = 8,
+    # Valid range: 2-60.
+    [string]$StartupSettleSeconds = '8',
 
     # Seconds to wait after requesting a window close before asserting the process survived.
-    [ValidateRange(1, 30)]
-    [int]$CloseSettleSeconds = 3,
+    # Valid range: 1-30.
+    [string]$CloseSettleSeconds = '3',
 
     # Seconds to wait for the operator to perform the explicit tray Exit. 0 disables
     # the wait, in which case the clean-shutdown assertion is evaluated immediately.
-    [ValidateRange(0, 900)]
-    [int]$OperatorExitWaitSeconds = 120,
+    # Valid range: 0-900.
+    [string]$OperatorExitWaitSeconds = '120',
 
     # Verify the prerequisite and the machine only. Starts nothing.
     [switch]$PreflightOnly,
@@ -133,23 +138,19 @@ param(
 
     # The operating-system build the T9 checklist requires. Parameterised so that the
     # scripted test suite can evaluate the contract on a non-APEX runner.
-    [ValidateRange(0, 100000)]
-    [int]$MinimumOsBuild = 26200,
+    # Valid range: 0-65535 (the largest possible Windows build number).
+    [string]$MinimumOsBuild = '26200',
 
     # The desktop runtime the published executable requires, and the version prefix
     # that satisfies it. Parameterised for the same reason as -MinimumOsBuild.
-    [ValidateNotNullOrEmpty()]
     [string]$RequiredRuntimeName = 'Microsoft.WindowsDesktop.App',
 
-    [ValidateNotNullOrEmpty()]
     [string]$RequiredRuntimeVersionPrefix = '10.0.',
 
     # The process name of the application under verification.
-    [ValidateNotNullOrEmpty()]
     [string]$ProcessName = 'Aeron.Desktop',
 
     # The folder name the application uses under %LOCALAPPDATA%.
-    [ValidateNotNullOrEmpty()]
     [string]$StateDirectoryName = 'Aeron'
 )
 
@@ -185,6 +186,66 @@ function Add-Result {
         Evidence = $Evidence
         Manual   = $ManualAction
     })
+}
+
+# Parse and range-check a numeric parameter. Every problem is collected rather
+# than thrown, so the caller can report all of them at once.
+function Convert-ToBoundedInt {
+    param(
+        [string]$Value,
+        [int]$Min,
+        [int]$Max,
+        [string]$Name,
+        [System.Collections.Generic.List[string]]$Problems
+    )
+
+    $parsed = 0
+    if ([string]::IsNullOrWhiteSpace($Value)) {
+        $Problems.Add("-$Name must be an integer between $Min and $Max; it was empty.")
+        return $Min
+    }
+    if (-not [int]::TryParse($Value.Trim(), [ref]$parsed)) {
+        $Problems.Add("-$Name must be an integer between $Min and $Max; got '$Value'.")
+        return $Min
+    }
+    if ($parsed -lt $Min -or $parsed -gt $Max) {
+        $Problems.Add("-$Name must be between $Min and $Max; got $parsed.")
+        return $Min
+    }
+    return $parsed
+}
+
+# The parameter contract is enforced here, in the script body, and not by the
+# PowerShell parameter binder. A binder rejection happens before the body runs
+# and PowerShell maps it to exit code 1, which is indistinguishable from a
+# failed assertion. Validating here means EVERY invalid invocation exits 2:
+# the script could not perform its function.
+function Test-ParameterContract {
+    $problems = [System.Collections.Generic.List[string]]::new()
+
+    if ([string]::IsNullOrWhiteSpace($ExecutablePath)) {
+        $problems.Add('-ExecutablePath must be a non-empty path to the published Aeron.Desktop.exe.')
+    }
+    if ([string]::IsNullOrWhiteSpace($RequiredRuntimeName)) {
+        $problems.Add('-RequiredRuntimeName must not be empty.')
+    }
+    if ([string]::IsNullOrWhiteSpace($RequiredRuntimeVersionPrefix)) {
+        $problems.Add('-RequiredRuntimeVersionPrefix must not be empty.')
+    }
+    if ([string]::IsNullOrWhiteSpace($ProcessName)) {
+        $problems.Add('-ProcessName must not be empty.')
+    }
+    if ([string]::IsNullOrWhiteSpace($StateDirectoryName)) {
+        $problems.Add('-StateDirectoryName must not be empty.')
+    }
+
+    $null = Convert-ToBoundedInt -Value $HideRestoreCycles -Min 0 -Max 50 -Name 'HideRestoreCycles' -Problems $problems
+    $null = Convert-ToBoundedInt -Value $StartupSettleSeconds -Min 2 -Max 60 -Name 'StartupSettleSeconds' -Problems $problems
+    $null = Convert-ToBoundedInt -Value $CloseSettleSeconds -Min 1 -Max 30 -Name 'CloseSettleSeconds' -Problems $problems
+    $null = Convert-ToBoundedInt -Value $OperatorExitWaitSeconds -Min 0 -Max 900 -Name 'OperatorExitWaitSeconds' -Problems $problems
+    $null = Convert-ToBoundedInt -Value $MinimumOsBuild -Min 0 -Max 65535 -Name 'MinimumOsBuild' -Problems $problems
+
+    return $problems
 }
 
 function Write-Line {
@@ -454,8 +515,23 @@ function Stop-StartedProcesses {
 
 try {
     # -----------------------------------------------------------------------
-    # Mode validation
+    # Parameter and mode validation. An invalid invocation is a usage problem:
+    # the script could not perform its function, so it exits 2.
     # -----------------------------------------------------------------------
+    $parameterProblems = Test-ParameterContract
+    if ($parameterProblems.Count -gt 0) {
+        Write-Host "FATAL: the invocation is invalid."
+        foreach ($problem in $parameterProblems) { Write-Host "  INVALID PARAMETER: $problem" }
+        Write-Host "The script cannot run. Exit 2."
+        exit 2
+    }
+
+    $cyclesToRun = Convert-ToBoundedInt -Value $HideRestoreCycles -Min 0 -Max 50 -Name 'HideRestoreCycles' -Problems $parameterProblems
+    $startupWait = Convert-ToBoundedInt -Value $StartupSettleSeconds -Min 2 -Max 60 -Name 'StartupSettleSeconds' -Problems $parameterProblems
+    $closeWait = Convert-ToBoundedInt -Value $CloseSettleSeconds -Min 1 -Max 30 -Name 'CloseSettleSeconds' -Problems $parameterProblems
+    $operatorExitWait = Convert-ToBoundedInt -Value $OperatorExitWaitSeconds -Min 0 -Max 900 -Name 'OperatorExitWaitSeconds' -Problems $parameterProblems
+    $osBaseline = Convert-ToBoundedInt -Value $MinimumOsBuild -Min 0 -Max 65535 -Name 'MinimumOsBuild' -Problems $parameterProblems
+
     if ($PreflightOnly -and $ObserveOnly) {
         Write-Host "FATAL: -PreflightOnly and -ObserveOnly are mutually exclusive."
         exit 2
@@ -503,13 +579,13 @@ try {
     $preflightProblems = [System.Collections.Generic.List[string]]::new()
 
     $osBuild = [System.Environment]::OSVersion.Version.Build
-    $osCompliant = ($osBuild -ge $MinimumOsBuild)
+    $osCompliant = ($osBuild -ge $osBaseline)
     if (-not $osCompliant) {
-        $preflightProblems.Add("The operating system build is $osBuild; the T9 checklist requires build $MinimumOsBuild or newer.")
+        $preflightProblems.Add("The operating system build is $osBuild; the T9 checklist requires build $osBaseline or newer.")
     }
-    Add-Result -Id 'T9-01a' -Item "Machine OS baseline (Build >= $MinimumOsBuild)" -Method 'AUTO' `
+    Add-Result -Id 'T9-01a' -Item "Machine OS baseline (Build >= $osBaseline)" -Method 'AUTO' `
         -Status $(if ($osCompliant) { 'PASS' } else { 'BLOCKED' }) `
-        -Evidence "Build $osBuild $(if ($osCompliant) { '(compliant)' } else { '(PREREQUISITE NOT MET - requires build ' + $MinimumOsBuild + ' or newer)' })"
+        -Evidence "Build $osBuild $(if ($osCompliant) { '(compliant)' } else { '(PREREQUISITE NOT MET - requires build ' + $osBaseline + ' or newer)' })"
 
     $desktopRuntime = @(Get-DesktopRuntime -RuntimeName $RequiredRuntimeName -VersionPrefix $RequiredRuntimeVersionPrefix)
     $runtimeOk = ($desktopRuntime.Count -gt 0)
@@ -712,7 +788,7 @@ try {
         exit 2
     }
 
-    Start-Sleep -Seconds $StartupSettleSeconds
+    Start-Sleep -Seconds $startupWait
     $running = Get-Process -Id $proc.Id -ErrorAction SilentlyContinue
 
     $startupOk = ($null -ne $running)
@@ -758,7 +834,7 @@ try {
     if ($startupOk) {
         $closed = $false
         try { $closed = $running.CloseMainWindow() } catch { $closed = $false }
-        Start-Sleep -Seconds $CloseSettleSeconds
+        Start-Sleep -Seconds $closeWait
         $after = Get-Process -Id $proc.Id -ErrorAction SilentlyContinue
         $survived = ($null -ne $after)
         $hidden = $true
@@ -791,9 +867,9 @@ try {
         # -------------------------------------------------------------------
         # T9-05  REPEATED HIDE / RESTORE CYCLES
         # -------------------------------------------------------------------
-        if ($HideRestoreCycles -gt 0) {
+        if ($cyclesToRun -gt 0) {
             $cycleFailures = @()
-            for ($i = 1; $i -le $HideRestoreCycles; $i++) {
+            for ($i = 1; $i -le $cyclesToRun; $i++) {
                 $p = Get-Process -Id $proc.Id -ErrorAction SilentlyContinue
                 if ($null -eq $p) { $cycleFailures += "cycle $i : process gone"; continue }
                 try { $p.Refresh() } catch { $cycleFailures += "cycle $i : process unreadable"; continue }
@@ -802,7 +878,7 @@ try {
                     continue
                 }
                 [void]$p.CloseMainWindow()
-                Start-Sleep -Seconds $CloseSettleSeconds
+                Start-Sleep -Seconds $closeWait
                 $p2 = Get-Process -Id $proc.Id -ErrorAction SilentlyContinue
                 if ($null -eq $p2) { $cycleFailures += "cycle $i : process exited"; continue }
                 try { $p2.Refresh() } catch { $cycleFailures += "cycle $i : process unreadable after close"; continue }
@@ -812,7 +888,7 @@ try {
             $procCount = @(Get-AeronProcesses).Count
             Add-Result -Id 'T9-05a' -Item 'Repeated hide/restore cycles keep the process alive with no duplicate instances' -Method 'AUTO' `
                 -Status $(if ($cycleFailures.Count -eq 0 -and $procCount -eq 1) { 'PASS' } else { 'FAIL' }) `
-                -Evidence "$HideRestoreCycles close cycles requested; failures=$($cycleFailures.Count); $ProcessName process count=$procCount $(if ($cycleFailures.Count) { '; detail: ' + ($cycleFailures -join '; ') } else { '' })"
+                -Evidence "$cyclesToRun close cycles requested; failures=$($cycleFailures.Count); $ProcessName process count=$procCount $(if ($cycleFailures.Count) { '; detail: ' + ($cycleFailures -join '; ') } else { '' })"
 
             Add-Result -Id 'T9-05b' -Item 'No duplicate tray icons across repeated cycles' -Method 'MANUAL' -Status 'NOT VERIFIED' `
                 -Evidence 'Not observable from a script.' `
@@ -864,11 +940,11 @@ try {
             -Evidence 'Script cannot click the tray context menu.' `
             -ManualAction 'Right-click the tray icon > Exit AERON. Then confirm: icon gone immediately, no ghost icon, and zero Aeron.Desktop entries in Task Manager.'
 
-        if ($OperatorExitWaitSeconds -gt 0) {
+        if ($operatorExitWait -gt 0) {
             Write-Line ""
             Write-Line ">>> OPERATOR ACTION: right-click the AERON tray icon and choose 'Exit AERON'."
-            Write-Line ">>> Waiting up to $OperatorExitWaitSeconds seconds for the process to exit."
-            $deadline = (Get-Date).AddSeconds($OperatorExitWaitSeconds)
+            Write-Line ">>> Waiting up to $operatorExitWait seconds for the process to exit."
+            $deadline = (Get-Date).AddSeconds($operatorExitWait)
             while ((Get-Date) -lt $deadline) {
                 if (@(Get-AeronProcesses).Count -eq 0) { break }
                 Start-Sleep -Seconds 2

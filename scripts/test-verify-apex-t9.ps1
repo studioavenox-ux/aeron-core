@@ -366,8 +366,11 @@ try {
     # T-09  PREFLIGHT FAILURE (OPERATING-SYSTEM BASELINE)  ->  exit 2
     # -----------------------------------------------------------------------
     $report09 = Join-Path $workDir 't09-preflight-failure.txt'
+    # 65535 is the largest possible Windows build number, so no real machine can
+    # meet it. It is inside the documented valid range, so this exercises the
+    # unmet-prerequisite path rather than the invalid-parameter path.
     $run09 = Invoke-T9 -Arguments (@('-ExecutablePath', $script:FakeExecutable) + $runtimeArgs +
-        @('-MinimumOsBuild', '999999', '-ProcessName', $testProcessName, '-PreflightOnly', '-OutputPath', $report09))
+        @('-MinimumOsBuild', '65535', '-ProcessName', $testProcessName, '-PreflightOnly', '-OutputPath', $report09))
     $res09 = Read-ReportResults -Path $report09
     $osRow09 = $null
     if ($res09.ContainsKey('T9-01a')) { $osRow09 = $res09['T9-01a'] }
@@ -482,6 +485,25 @@ try {
     ($source -like '*Multiple instances are NOT a successful single-instance observation*')
     Add-Test -Id 'T-18' -Name 'The exit-code contract is documented in the script header' -Passed $contractOk `
         -Detail 'exit code contract, and the multi-instance rule, are stated in the header'
+
+    # -----------------------------------------------------------------------
+    # T-19  AN OUT-OF-RANGE PARAMETER  ->  exit 2, not 1
+    # -----------------------------------------------------------------------
+    $report19 = Join-Path $workDir 't19-invalid-parameter.txt'
+    $run19 = Invoke-T9 -Arguments (@('-ExecutablePath', $script:FakeExecutable) +
+        @('-HideRestoreCycles', '999', '-PreflightOnly', '-OutputPath', $report19))
+    $ok19 = ($run19.ExitCode -eq 2) -and ((($run19.Stdout + $run19.Stderr)) -like '*INVALID PARAMETER*')
+    Add-Test -Id 'T-19' -Name 'An out-of-range parameter exits 2, not 1' -Passed $ok19 `
+        -Detail (Format-RunDetail -Base "exit=$($run19.ExitCode) stdout=$($run19.Stdout.Trim())" -Run $run19)
+
+    # -----------------------------------------------------------------------
+    # T-20  A MISSING REQUIRED PARAMETER  ->  exit 2, not 1
+    # -----------------------------------------------------------------------
+    $report20 = Join-Path $workDir 't20-missing-parameter.txt'
+    $run20 = Invoke-T9 -Arguments (@('-PreflightOnly', '-OutputPath', $report20))
+    $ok20 = ($run20.ExitCode -eq 2) -and ((($run20.Stdout + $run20.Stderr)) -like '*INVALID PARAMETER*')
+    Add-Test -Id 'T-20' -Name 'A missing required parameter exits 2, not 1' -Passed $ok20 `
+        -Detail (Format-RunDetail -Base "exit=$($run20.ExitCode) stdout=$($run20.Stdout.Trim())" -Run $run20)
 
     # -----------------------------------------------------------------------
     # SUMMARY
