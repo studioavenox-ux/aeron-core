@@ -41,27 +41,28 @@ public partial class MainWindow : Window, IShellWindowController
     {
         ArgumentNullException.ThrowIfNull(e);
 
-        // D-M1-03: Closing the main window (X) minimizes AERON to the system tray
-        // when Close-to-Tray is enabled and no explicit exit is in progress. The
-        // AERON process keeps running (lifecycle, SQLite, logger, and tray icon
-        // all stay alive); the window is hidden, not closed.
-        if (!_viewModel.IsExplicitExitInProgress && _viewModel.CloseToTray)
+        // D-M1-03: Closing (X) minimizes AERON to the system tray when Close-to-Tray is
+        // enabled and no explicit exit has started. The process keeps running; the window
+        // is hidden, not closed. HandleWindowClosing also returns KeepRunning while an
+        // explicit exit is in flight or blocked, so the only visible surface of a shutdown
+        // that may still fail is never removed.
+        var action = _viewModel.HandleWindowClosing();
+        if (action is WindowCloseAction.MinimizeToTray or WindowCloseAction.KeepRunning)
         {
             e.Cancel = true;
-            _viewModel.MinimizeToTray();
             return;
         }
 
         // Close-to-Tray disabled: cancel the immediate close so lifecycle, SQLite,
         // logger, and system tray shut down deterministically before exiting.
-        if (!_viewModel.IsExplicitExitInProgress)
+        if (!_viewModel.IsExitCompleted)
         {
             e.Cancel = true;
             _ = _viewModel.RequestExitAsync("Main window closed with CloseToTray disabled");
             return;
         }
 
-        // Explicit exit in progress: allow the window to close and complete shutdown.
+        // Shutdown completed (lifecycle Stopped, tray removed): allow the window to close.
         base.OnClosing(e);
     }
 

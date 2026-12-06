@@ -182,7 +182,19 @@ public partial class App : Application
             _mainWindow = null;
         }
 
-        await TeardownAsync("Clean application exit").ConfigureAwait(true);
+        try
+        {
+            await TeardownAsync("Clean application exit").ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            // Teardown faults must never leave an unobserved async-void exception or a hidden process.
+            _host?.Logger.LogCritical(nameof(App), "Clean application teardown failed.", ex);
+            _host?.Logger.Flush();
+            _ = Dispatcher.InvokeAsync(() => Shutdown(1), DispatcherPriority.Normal);
+            return;
+        }
+
         _ = Dispatcher.InvokeAsync(() => Shutdown(0), DispatcherPriority.Normal);
     }
 
@@ -217,7 +229,14 @@ public partial class App : Application
 
         if (_host is not null)
         {
-            await _host.Lifecycle.StopAsync(reason).ConfigureAwait(false);
+            // A completed explicit exit has already stopped the lifecycle through
+            // RequestExitAsync. Do not issue a second stop operation in that case; the
+            // stop is only needed for the fatal-startup rollback path.
+            if (_host.Lifecycle.CurrentState != AppLifecycleState.Stopped)
+            {
+                await _host.Lifecycle.StopAsync(reason).ConfigureAwait(false);
+            }
+
             await _host.DisposeAsync().ConfigureAwait(false);
             _host = null;
         }
