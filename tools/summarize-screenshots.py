@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarise the Mission 07 screen renders.
+"""Summarise the AERON screen renders.
 
 The renders are produced by the desktop screenshot harness. This script reads the
 PNG files back and reports, for each one, objective facts about the frame:
@@ -161,27 +161,40 @@ def main() -> int:
     parser.add_argument(
         "--expect",
         type=int,
-        default=23,
-        help="the number of renders the harness is expected to produce",
+        default=0,
+        help="the exact number of renders the harness is expected to produce (0 disables the check)",
+    )
+    parser.add_argument(
+        "--min-renders",
+        type=int,
+        default=0,
+        help="the smallest number of renders the harness is allowed to produce",
     )
     arguments = parser.parse_args()
 
     directory = pathlib.Path(arguments.directory)
 
     if not directory.is_dir():
-        print(f"::error title=Mission 07 screen renders::'{directory}' does not exist.")
+        print(f"::error title=AERON screen renders::'{directory}' does not exist.")
         return 1
 
     renders = sorted(directory.glob("*.png"))
 
-    if len(renders) != arguments.expect:
+    if arguments.expect and len(renders) != arguments.expect:
         print(
-            f"::error title=Mission 07 screen renders::expected {arguments.expect} renders, "
+            f"::error title=AERON screen renders::expected {arguments.expect} renders, "
             f"found {len(renders)}."
         )
         return 1
 
-    print("::notice title=Mission 07 screen renders::"
+    if arguments.min_renders and len(renders) < arguments.min_renders:
+        print(
+            f"::error title=AERON screen renders::expected at least {arguments.min_renders} renders, "
+            f"found {len(renders)}."
+        )
+        return 1
+
+    print("::notice title=AERON screen renders::"
           f"{len(renders)} renders analysed from '{directory}'.")
 
     failures = 0
@@ -191,7 +204,7 @@ def main() -> int:
         try:
             report = analyse(render)
         except Exception as error:  # noqa: BLE001 - the summary must report, not crash
-            print(f"::error title=Mission 07 screen render::{render.name} could not be read: {error}")
+            print(f"::error title=AERON screen render::{render.name} could not be read: {error}")
             failures += 1
             continue
 
@@ -201,7 +214,7 @@ def main() -> int:
         # entirely canvas, did not paint the shell.
         if report["colours"] < 4 or report["painted_pct"] < 10.0:
             print(
-                f"::error title=Mission 07 screen render::{report['name']} does not look "
+                f"::error title=AERON screen render::{report['name']} does not look "
                 f"like a rendered shell (colours={report['colours']}, "
                 f"painted={report['painted_pct']:.1f}%)."
             )
@@ -215,11 +228,11 @@ def main() -> int:
             f"c={report['colours']} p={report['painted_pct']:.0f}%"
             for report in reports
         )
-        print(f"::notice title=Mission 07 screen renders::{table}")
+        print(f"::notice title=AERON screen renders::{table}")
 
     for report in reports:
         print(
-            f"::notice title=Mission 07 screen render::{report['name']} "
+            f"::notice title=AERON screen render::{report['name']} "
             f"{report['width']}x{report['height']} "
             f"colours={report['colours']} "
             f"painted={report['painted_pct']:.1f}% "
@@ -228,10 +241,10 @@ def main() -> int:
         )
 
     if failures:
-        print(f"::error title=Mission 07 screen renders::{failures} render(s) failed the visual sanity check.")
+        print(f"::error title=AERON screen renders::{failures} render(s) failed the visual sanity check.")
         return 1
 
-    print(f"::notice title=Mission 07 screen renders::all {len(renders)} renders passed the visual sanity check.")
+    print(f"::notice title=AERON screen renders::all {len(renders)} renders passed the visual sanity check.")
     return 0
 
 

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Aeron.Desktop.Controls;
 using Aeron.Desktop.ViewModels;
 
 namespace Aeron.Desktop.Views;
@@ -12,6 +13,9 @@ namespace Aeron.Desktop.Views;
 /// </summary>
 public partial class ShellView : UserControl
 {
+    /// <summary>The rail width declared by the design system.</summary>
+    private readonly double _fullRailWidth;
+
     public ShellView()
     {
         InitializeComponent();
@@ -20,6 +24,10 @@ public partial class ShellView : UserControl
         // shell owns the drag gesture. Only the command bar drags the window: the
         // buttons and the navigation rail must keep their own behaviour.
         CommandBar.PreviewMouseLeftButtonDown += OnCommandBarPreviewMouseLeftButtonDown;
+
+        // The rail width comes from the design system. It is captured once so the
+        // responsive layout can fall back to it after a narrow window grows again.
+        _fullRailWidth = NavRail.Width;
     }
 
     /// <summary>
@@ -31,6 +39,31 @@ public partial class ShellView : UserControl
         ArgumentNullException.ThrowIfNull(shell);
         DataContext = shell;
     }
+
+    /// <summary>
+    /// Applies the shell's responsive layout for a given shell width.
+    /// <para>
+    /// The shell never shrinks the text to fit. When the window is too narrow for the
+    /// contextual intelligence panel or the live status pills, those elements are
+    /// folded away and the screen host keeps the space. Every fact they carry is
+    /// also carried by the screens themselves, so nothing is lost.
+    /// </para>
+    /// </summary>
+    public void ApplyResponsiveLayout(double shellWidth)
+    {
+        ContextPanel.Visibility = AeronResponsive.ShowsContextPanel(shellWidth)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+        StatusPills.Visibility = AeronResponsive.ShowsStatusPills(shellWidth)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+        NavRail.Width = AeronResponsive.RailWidthFor(shellWidth, _fullRailWidth);
+    }
+
+    private void OnShellSizeChanged(object sender, SizeChangedEventArgs e) =>
+        ApplyResponsiveLayout(e.NewSize.Width);
 
     private void OnCommandBarPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {

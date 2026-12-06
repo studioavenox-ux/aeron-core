@@ -6,7 +6,8 @@
              Background="Transparent"
              UseLayoutRounding="True"
              SnapsToDevicePixels="True"
-             TextOptions.TextFormattingMode="Display">
+             TextOptions.TextFormattingMode="Display"
+             SizeChanged="OnViewSizeChanged">
 
     <ScrollViewer Style="{StaticResource AeronScrollViewerStyle}"
                   Padding="24,20,20,24"
@@ -20,34 +21,36 @@
                        Foreground="{StaticResource AeronTextMutedBrush}"
                        Margin="0,8,0,0" />
 
-            <!-- Live tiles -->
-            <UniformGrid Columns="4" Margin="0,20,0,0">
+            <!-- Live tiles. The row reflows onto fewer columns as the width falls. -->
+            <UniformGrid x:Name="TileRow" Columns="4" Margin="0,15,0,0">
                 <controls:AeronStatTile Label="CORE RUNTIME"
                                         Value="{Binding RuntimeText}"
                                         Detail="AERON lifecycle state"
                                         Tone="{Binding RuntimeTone}"
-                                        Margin="0,0,10,0" />
+                                        Margin="5" />
                 <controls:AeronStatTile Label="AI CONNECTION"
                                         Value="{Binding AiText}"
                                         Detail="{Binding ProviderText}"
                                         Tone="{Binding AiTone}"
-                                        Margin="0,0,10,0" />
+                                        Margin="5" />
                 <controls:AeronStatTile Label="OWNER"
                                         Value="{Binding OwnerText}"
                                         Detail="Owner control plane"
                                         Tone="{Binding OwnerTone}"
-                                        Margin="0,0,10,0" />
+                                        Margin="5" />
                 <controls:AeronStatTile Label="MEMORY"
                                         Value="{Binding MemoryText}"
                                         Detail="Persistent memory disabled"
-                                        Tone="{Binding MemoryTone}" />
+                                        Tone="{Binding MemoryTone}"
+                                        Margin="5" />
             </UniformGrid>
 
-            <!-- Conversations and capabilities -->
-            <Grid Margin="0,20,0,0">
+            <!-- Conversations and capabilities. The two panels share the width in
+                 proportion, so neither of them can push the other off the screen. -->
+            <Grid Margin="0,15,0,0">
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
                 <!-- Conversations -->
@@ -58,7 +61,7 @@
                     <StackPanel>
                         <TextBlock Text="RECENT CONVERSATIONS" Style="{StaticResource AeronCardHeadingStyle}" />
 
-                        <ItemsControl ItemsSource="{Binding Conversations}" Focusable="False">
+                        <ItemsControl x:Name="ConversationList" ItemsSource="{Binding Conversations}" Focusable="False">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="{x:Type vm:ConversationRowViewModel}">
                                     <Border Style="{StaticResource AeronDataRowStyle}" Padding="0,10">
@@ -71,26 +74,16 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <controls:AeronEmptyState Title="No conversations yet"
+                        <controls:AeronEmptyState x:Name="ConversationEmptyState"
+                                                  Title="No conversations yet"
                                                   Message="{Binding ConversationEmptyMessage}"
-                                                  Tone="{Binding AiTone}">
-                            <controls:AeronEmptyState.Style>
-                                <Style TargetType="controls:AeronEmptyState">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Conversations.Count}" Value="0">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </controls:AeronEmptyState.Style>
-                        </controls:AeronEmptyState>
+                                                  Tone="{Binding AiTone}"
+                                                  Visibility="{Binding ShowsConversationEmpty, Converter={StaticResource AeronBoolToVisibility}}" />
                     </StackPanel>
                 </Border>
 
                 <!-- Capabilities -->
                 <Border Grid.Column="1"
-                        Width="360"
                         Style="{StaticResource AeronCardBorderStyle}">
                     <StackPanel>
                         <TextBlock Text="CAPABILITIES" Style="{StaticResource AeronCardHeadingStyle}" />
@@ -102,17 +95,18 @@
             </Grid>
 
             <!-- Composer -->
-            <Border Style="{StaticResource AeronCardBorderStyle}" Margin="0,20,0,0">
+            <Border Style="{StaticResource AeronCardBorderStyle}" Margin="0,15,0,0">
                 <StackPanel>
                     <TextBlock Text="MESSAGE THE ASSISTANT" Style="{StaticResource AeronCardHeadingStyle}" />
 
-                    <TextBox Text="{Binding ComposerText, UpdateSourceTrigger=PropertyChanged}"
+                    <TextBox x:Name="ComposerBox"
+                             Text="{Binding ComposerText, UpdateSourceTrigger=PropertyChanged}"
                              Style="{StaticResource AeronTextBoxStyle}"
                              MinHeight="70"
                              TextWrapping="Wrap"
                              AcceptsReturn="True"
                              VerticalScrollBarVisibility="Auto"
-                             IsEnabled="False"
+                             IsEnabled="{Binding CanSendMessage}"
                              AutomationProperties.Name="Message composer" />
 
                     <Grid Margin="0,12,0,0">
@@ -121,15 +115,20 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
-                        <TextBlock Grid.Column="0"
-                                   Text="{Binding ComposerDisabledReason}"
-                                   Style="{StaticResource AeronCaptionStyle}"
-                                   VerticalAlignment="Center"
-                                   Margin="0,0,12,0" />
+                        <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                            <TextBlock Text="{Binding ComposerDisabledReason}"
+                                       Style="{StaticResource AeronCaptionStyle}" />
+                            <TextBlock Text="{Binding ComposerStatusText}"
+                                       Style="{StaticResource AeronCaptionStyle}"
+                                       Foreground="{StaticResource AeronPrimaryBrush}"
+                                       Margin="0,4,0,0" />
+                        </StackPanel>
 
-                        <Button Grid.Column="1"
+                        <Button x:Name="SendButton"
+                                Grid.Column="1"
                                 Content="Send"
                                 Style="{StaticResource AeronPrimaryButtonStyle}"
+                                Command="{Binding SendCommand}"
                                 IsEnabled="{Binding CanSendMessage}"
                                 ToolTip="Send the message to the configured inference provider"
                                 AutomationProperties.Name="Send message" />

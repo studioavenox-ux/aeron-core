@@ -60,6 +60,15 @@ jobs:
             exit 1
           }
 
+      - name: Validate the C# source structure
+        shell: pwsh
+        run: |
+          python tools/check-csharp-balance.py src tests
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "The C# source structure check failed."
+            exit 1
+          }
+
       - name: Verify APEX resource measurement helper counter logic
         shell: pwsh
         run: pwsh -NoProfile -File scripts/measure-apex-m1.ps1 -SelfTest
@@ -218,20 +227,41 @@ jobs:
           path: artifacts/publish/win-x64/**
           retention-days: 14
 
-      - name: Upload Mission 07 screen renders
+      - name: Upload the AERON screen renders
         if: always() && hashFiles('artifacts/screenshots/**/*.png') != ''
         uses: actions/upload-artifact@v7
         with:
-          name: aeron-mission-07-screenshots
+          name: aeron-mission-08-screenshots
           path: artifacts/screenshots/**/*.png
           retention-days: 14
 
-      - name: Verify the Mission 07 screen renders
-        if: always() && hashFiles('artifacts/screenshots/**/*.png') != ''
+      - name: Upload the Mission 08 layout audit report
+        if: always() && hashFiles('artifacts/mission08/*.json') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: aeron-mission-08-layout-audit
+          path: artifacts/mission08/*.json
+          retention-days: 14
+
+      # The two gates below run even when the evidence is missing. A visual-acceptance
+      # milestone that produced no renders is not a pass; it is an absent measurement,
+      # and both scripts exit non-zero when the evidence is absent.
+      - name: Verify the AERON screen renders
+        if: always()
         shell: pwsh
         run: |
-          python tools/summarize-screenshots.py --directory artifacts/screenshots
+          python tools/summarize-screenshots.py --directory artifacts/screenshots --min-renders 35
           if ($LASTEXITCODE -ne 0) {
-            Write-Error "The Mission 07 screen renders failed the visual sanity check."
+            Write-Error "The AERON screen renders failed the visual sanity check."
+            exit 1
+          }
+
+      - name: Verify the Mission 08 layout audit
+        if: always()
+        shell: pwsh
+        run: |
+          python tools/verify-layout-report.py --report artifacts/mission08/layout-report.json --min-renders 35
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "The Mission 08 layout audit found layout defects in the rendered shell."
             exit 1
           }

@@ -7,7 +7,8 @@
              Background="Transparent"
              UseLayoutRounding="True"
              SnapsToDevicePixels="True"
-             TextOptions.TextFormattingMode="Display">
+             TextOptions.TextFormattingMode="Display"
+             SizeChanged="OnViewSizeChanged">
 
     <ScrollViewer Style="{StaticResource AeronScrollViewerStyle}"
                   Padding="24,20,20,24"
@@ -17,33 +18,34 @@
             <TextBlock Text="{Binding KernelStatusText}" Style="{StaticResource AeronDisplayTitleStyle}" />
             <TextBlock Text="{Binding KernelDiagnostic}" Style="{StaticResource AeronBodyStyle}" Margin="0,8,0,0" />
 
-            <!-- Live tiles -->
-            <UniformGrid Columns="4" Margin="0,20,0,0">
+            <!-- Live tiles. The row reflows onto fewer columns as the width falls. -->
+            <UniformGrid x:Name="TileRow" Columns="4" Margin="0,15,0,0">
                 <controls:AeronStatTile Label="KERNEL"
                                         Value="{Binding KernelStatusText}"
                                         Detail="Startup verification"
                                         Tone="{Binding KernelTone}"
-                                        Margin="0,0,10,0" />
+                                        Margin="5" />
                 <controls:AeronStatTile Label="OWNER"
                                         Value="{Binding Security.OwnerStatusText}"
                                         Detail="Owner authority"
                                         Tone="Warning"
-                                        Margin="0,0,10,0" />
+                                        Margin="5" />
                 <controls:AeronStatTile Label="AUDIT"
                                         Value="{Binding Security.AuditStatusText}"
                                         Detail="Hash-chained ledger"
                                         Tone="Primary"
-                                        Margin="0,0,10,0" />
+                                        Margin="5" />
                 <controls:AeronStatTile Label="EMERGENCY STOP"
                                         Value="{Binding Security.EmergencyStopText}"
                                         Detail="{Binding PreemptionText}"
-                                        Tone="{Binding PreemptionTone}" />
+                                        Tone="{Binding PreemptionTone}"
+                                        Margin="5" />
             </UniformGrid>
 
-            <Grid Margin="0,20,0,0">
+            <Grid Margin="0,15,0,0">
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
                 <!-- Left column: owner, emergency stop, vault, approvals -->
@@ -154,7 +156,7 @@
                 </StackPanel>
 
                 <!-- Right column: boundaries and the preserved redacted audit preview -->
-                <StackPanel Grid.Column="1" Width="380">
+                <StackPanel Grid.Column="1" Margin="10,0,0,0">
 
                     <Border Style="{StaticResource AeronCardBorderStyle}">
                         <StackPanel>

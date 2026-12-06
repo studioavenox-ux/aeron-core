@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using Aeron.Contracts;
 
 namespace Aeron.Desktop.ViewModels;
@@ -9,6 +10,12 @@ namespace Aeron.Desktop.ViewModels;
 /// AERON has no conversation store and no connected inference provider, so this screen
 /// shows an explicit unavailable state and the policy constraints that would govern a
 /// real conversation. It never renders a fabricated transcript.
+/// </para>
+/// <para>
+/// The transcript and the empty state are mutually exclusive: the transcript is shown
+/// only when there are turns to show, and the empty state only when there are none.
+/// The screen can therefore never claim that there is no conversation while it is
+/// displaying one.
 /// </para>
 /// </summary>
 public sealed class ActiveConversationViewModel : ScreenViewModelBase
@@ -30,6 +37,10 @@ public sealed class ActiveConversationViewModel : ScreenViewModelBase
     private string _paidFallbackText = "Unknown";
     private string _draftText = string.Empty;
     private bool _canSend;
+    private string _emptyStateTitle = "No transcript";
+    private string _emptyStateMessage =
+        "AERON has no connected inference provider and no conversation store. No turn has been received, " +
+        "and none has been recorded.";
 
     public ActiveConversationViewModel(
         IAppLifecycle lifecycle,
@@ -53,6 +64,10 @@ public sealed class ActiveConversationViewModel : ScreenViewModelBase
 
         Transcript = [];
         Constraints = [];
+
+        // The transcript and the empty state are two views of the same fact, so the
+        // screen has to be told when the transcript changes.
+        Transcript.CollectionChanged += OnTranscriptChanged;
     }
 
     /// <summary>Transcript turns. Empty whenever there is no live conversation.</summary>
@@ -60,6 +75,32 @@ public sealed class ActiveConversationViewModel : ScreenViewModelBase
 
     /// <summary>The live policy constraints that govern any conversation.</summary>
     public ObservableCollection<CapabilityRowViewModel> Constraints { get; }
+
+    /// <summary>
+    /// True when the transcript must be shown. This is true only when there is at
+    /// least one turn to show.
+    /// </summary>
+    public bool ShowsTranscript => Transcript.Count > 0;
+
+    /// <summary>
+    /// True when the empty state must be shown. This is always the exact inverse of
+    /// <see cref="ShowsTranscript"/>: the two can never be on screen together.
+    /// </summary>
+    public bool ShowsEmptyState => Transcript.Count == 0;
+
+    /// <summary>The headline of the empty state.</summary>
+    public string EmptyStateTitle
+    {
+        get => _emptyStateTitle;
+        private set => SetProperty(ref _emptyStateTitle, value);
+    }
+
+    /// <summary>The explanation shown under the empty-state headline.</summary>
+    public string EmptyStateMessage
+    {
+        get => _emptyStateMessage;
+        private set => SetProperty(ref _emptyStateMessage, value);
+    }
 
     public string StateText
     {
@@ -147,6 +188,13 @@ public sealed class ActiveConversationViewModel : ScreenViewModelBase
 
             Transcript.Clear();
 
+            EmptyStateTitle = ai.IsConnected ? "No turns yet" : "No transcript";
+            EmptyStateMessage = ai.IsConnected
+                ? "The inference provider is connected, but no turn has been received yet. AERON does not " +
+                  "invent one, so the transcript stays empty until the provider sends something."
+                : "AERON has no connected inference provider and no conversation store. No turn has been " +
+                  "received, and none has been recorded.";
+
             Constraints.Clear();
             Constraints.Add(new CapabilityRowViewModel(
                 "Remote-only inference",
@@ -190,8 +238,16 @@ public sealed class ActiveConversationViewModel : ScreenViewModelBase
             StateText = "Unavailable";
             StateTone = StatusTone.Error;
             Explanation = "The conversation surface could not read live state: " + ex.Message;
+            EmptyStateTitle = "Conversation unavailable";
+            EmptyStateMessage = "The conversation surface could not read live state: " + ex.Message;
         }
 
         return Task.CompletedTask;
+    }
+
+    private void OnTranscriptChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        OnPropertyChanged(nameof(ShowsTranscript));
+        OnPropertyChanged(nameof(ShowsEmptyState));
     }
 }

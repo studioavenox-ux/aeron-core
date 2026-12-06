@@ -14,6 +14,12 @@
          transitions use the 120ms token and never animate layout.
          ===================================================================== -->
 
+    <!-- ================= Converters ================================== -->
+    <!-- The single converter the shell uses to turn a typed boolean state into a
+         visibility. State-dependent surfaces bind to it directly, so a screen can
+         never rely on a string trigger to decide what is on screen. -->
+    <BooleanToVisibilityConverter x:Key="AeronBoolToVisibility" />
+
     <!-- ================= Focus visual ================================ -->
     <Style x:Key="AeronFocusVisualStyle">
         <Setter Property="Control.Template">
@@ -59,12 +65,16 @@
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{StaticResource AeronPrimaryBrush}" />
         <Setter Property="Margin" Value="0,0,0,10" />
+        <!-- Headings wrap rather than run past the card they belong to. -->
+        <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
     <Style x:Key="AeronLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource AeronTextBaseStyle}">
         <Setter Property="FontSize" Value="11" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{StaticResource AeronTextMutedBrush}" />
+        <!-- Labels wrap rather than paint outside the column they were given. -->
+        <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
     <Style x:Key="AeronValueStyle" TargetType="TextBlock" BasedOn="{StaticResource AeronTextBaseStyle}">

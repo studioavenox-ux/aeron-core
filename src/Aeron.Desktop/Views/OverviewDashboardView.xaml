@@ -6,7 +6,8 @@
              Background="Transparent"
              UseLayoutRounding="True"
              SnapsToDevicePixels="True"
-             TextOptions.TextFormattingMode="Display">
+             TextOptions.TextFormattingMode="Display"
+             SizeChanged="OnViewSizeChanged">
 
     <ScrollViewer Style="{StaticResource AeronScrollViewerStyle}"
                   Padding="24,20,20,24"
@@ -54,34 +55,35 @@
                 </Grid>
             </Border>
 
-            <!-- Live tiles -->
-            <UniformGrid Columns="4" Margin="0,20,0,0">
+            <!-- Live tiles. The row reflows onto fewer columns as the width falls. -->
+            <UniformGrid x:Name="TileRow" Columns="4" Margin="0,15,0,0">
                 <controls:AeronStatTile Label="CORE RUNTIME"
                                         Value="{Binding RuntimeStateText}"
                                         Detail="Lifecycle state"
                                         Tone="{Binding RuntimeTone}"
-                                        Margin="0,0,10,0" />
+                                        Margin="5" />
                 <controls:AeronStatTile Label="DATABASE"
                                         Value="{Binding DatabaseStatusText}"
                                         Detail="{Binding SchemaVersionText}"
                                         Tone="{Binding DatabaseTone}"
-                                        Margin="0,0,10,0" />
+                                        Margin="5" />
                 <controls:AeronStatTile Label="REGISTERED AGENTS"
                                         Value="{Binding AgentCountText}"
                                         Detail="Owner-provisioned agents"
                                         Tone="Neutral"
-                                        Margin="0,0,10,0" />
+                                        Margin="5" />
                 <controls:AeronStatTile Label="AUDIT SEQUENCE"
                                         Value="{Binding AuditSequenceText}"
                                         Detail="Anchored ledger records"
-                                        Tone="Primary" />
+                                        Tone="Primary"
+                                        Margin="5" />
             </UniformGrid>
 
             <!-- Foundation detail and health checks -->
-            <Grid Margin="0,20,0,0">
+            <Grid Margin="0,15,0,0">
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
                 <Border Grid.Column="0" Style="{StaticResource AeronCardBorderStyle}" Margin="0,0,10,0">
@@ -90,7 +92,7 @@
 
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="Auto" MaxWidth="160" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="Application" Style="{StaticResource AeronCaptionStyle}" />
@@ -99,7 +101,7 @@
 
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="Auto" MaxWidth="160" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="Runtime" Style="{StaticResource AeronCaptionStyle}" />
@@ -108,7 +110,7 @@
 
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="Auto" MaxWidth="160" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="Instance id" Style="{StaticResource AeronCaptionStyle}" />
@@ -117,7 +119,7 @@
 
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="Auto" MaxWidth="160" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="Started" Style="{StaticResource AeronCaptionStyle}" />
@@ -126,7 +128,7 @@
 
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="Auto" MaxWidth="160" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="Storage root" Style="{StaticResource AeronCaptionStyle}" />
@@ -137,7 +139,7 @@
 
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="Auto" MaxWidth="160" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="Configuration" Style="{StaticResource AeronCaptionStyle}" />
@@ -146,7 +148,7 @@
 
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="Auto" MaxWidth="160" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="Database mode" Style="{StaticResource AeronCaptionStyle}" />
@@ -155,7 +157,7 @@
 
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="Auto" MaxWidth="160" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="Logger" Style="{StaticResource AeronCaptionStyle}" />
@@ -164,7 +166,7 @@
 
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="Auto" MaxWidth="160" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="Security policy" Style="{StaticResource AeronCaptionStyle}" />
@@ -173,7 +175,7 @@
 
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="Auto" MaxWidth="160" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="Memory" Style="{StaticResource AeronCaptionStyle}" />
@@ -183,7 +185,7 @@
                 </Border>
 
                 <Border Grid.Column="1"
-                        Width="380"
+                        Margin="10,0,0,0"
                         Style="{StaticResource AeronCardBorderStyle}">
                     <StackPanel>
                         <TextBlock Text="HEALTH CHECKS" Style="{StaticResource AeronCardHeadingStyle}" />
