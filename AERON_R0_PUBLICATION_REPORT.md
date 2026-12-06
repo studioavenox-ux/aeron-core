@@ -126,7 +126,7 @@ branch 'arena/r0-integration' set up to track 'origin/arena/r0-integration'.
 | `main` on the remote | `git ls-remote --heads origin main` | `149c80fd8a6833923172468bc90256cd624836c5` — **unchanged** |
 | `main` locally | `git rev-parse main` | `149c80fd8a6833923172468bc90256cd624836c5` — **unchanged** |
 | `origin/main` is an ancestor of HEAD | `git merge-base --is-ancestor origin/main HEAD` | exit 0 — **yes** |
-| Commits ahead / behind | `git rev-list --left-right --count origin/main...HEAD` | `0  46` at the moment of publication (46 at `111cc65`); `0  48` at the current branch tip after the two documentation commits — **fast-forwardable, nothing behind** |
+| Commits ahead / behind | `git rev-list --left-right --count origin/main...HEAD` | `0  46` at the moment of publication (46 at `111cc65`) — **fast-forwardable, nothing behind**. The count is **48 at `1d07c4a`** and **49 at `b1732a6`**, the successive documentation commits that carry this report; each documentation commit adds exactly one. The stable, substantive figure is **46**. |
 | PRs closed | `gh api …/pulls?state=all` | **3 still open** (#1, #3, #8) — **none closed** |
 | Visibility / rulesets / protection | `gh api repos/…` | `public`, `private: false`, `0` rulesets, `main protected=false` — **unchanged** |
 
@@ -488,8 +488,10 @@ The published branch carries the full lineage:
                                            └── 111cc65  docs: add the R0 publication preflight
 ```
 
-**48 commits ahead of `origin/main`, 0 behind** at the current tip `1d07c4a` — 46 at the
-published R0 content commit `111cc65`, plus the two documentation commits that carry this report.
+**46 commits ahead of `origin/main`, 0 behind** at the published R0 content commit `111cc65`,
+plus the documentation commits that carry this report (**48** at `1d07c4a`, **49** at `b1732a6` —
+each documentation commit adds exactly one). The stable, substantive figure is **46**.
+
 `origin/main` is an ancestor, so the branch can be fast-forwarded into `main` with no conflict
 resolution and no history rewrite.
 
@@ -499,13 +501,14 @@ Independently confirmed by GitHub's own compare API (server-side, authoritative)
 $ gh api repos/studioavenox-ux/aeron-core/compare/main...arena/r0-integration \
     --jq '.merge_base_commit.sha, .ahead_by, .behind_by, .status'
 149c80fd8a6833923172468bc90256cd624836c5
-48
+49
 0
 ahead
 ```
 
+Measured at branch tip `b1732a6`; the figure increments by one with each documentation commit.
 The merge base is `origin/main` itself — confirming that `main` is a direct ancestor of the
-published branch.
+published branch. `behind_by = 0` means nothing on `main` is missing from the branch.
 
 ### 8.2 The recovery snapshot
 
