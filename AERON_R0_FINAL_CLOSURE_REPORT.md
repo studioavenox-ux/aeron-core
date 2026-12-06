@@ -6,7 +6,7 @@
 **Canonical branch:** `arena/r0-integration`
 **Substantive content tip:** `58c9550` (Mission 06 — the hardened T9 verification script and its test suite)
 **Green CI run on that tip:** `47600888156` — 225 passed, 0 failed, 19/19 steps, T9 script suite 20/20
-**Ahead of `main`:** 58 commits at the report tip, 54 at the Mission 05 tip `38b2748` — *each commit that carries this report adds exactly one; the stable substantive figure is 58.*
+**Ahead of `main`:** **58** at the substantive content tip `58c9550`, 54 at the Mission 05 tip `38b2748` — *each commit that carries this report adds exactly one; the stable substantive figure is 58.*
 **Report date:** 2026-12-06
 **Mission type:** read-only assessment + tooling preparation. No GitHub mutation performed.
 
@@ -82,6 +82,7 @@ All values below were read from the live GitHub API during this mission.
 
 | Run ID | Commit | Workflow | Result |
 |---|---|---|---|
+| `47601165439` | `5bb8d17` | AERON Windows CI | ✅ **success** — 225/0, 19/19, **T9 script suite 20/20** |
 | `47600888156` | `58c9550` | AERON Windows CI | ✅ **success** — 225/0, 19/19, **T9 script suite 20/20** |
 | `47598331206` | `801f7a0` | AERON Windows CI | ✅ **success** — 225/0, 17/17 |
 | `47598019247` | `14fcdd7` | AERON Windows CI | ✅ **success** — 225/0, 17/17 |
