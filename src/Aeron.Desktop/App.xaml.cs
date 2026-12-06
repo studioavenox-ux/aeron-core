@@ -164,7 +164,19 @@ public partial class App : Application
             _mainWindow = null;
         }
 
-        await TeardownAsync("Clean application exit").ConfigureAwait(true);
+        try
+        {
+            await TeardownAsync("Clean application exit").ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            // Teardown faults must never leave an unobserved async-void exception or a hidden process.
+            _host?.Logger.LogCritical(nameof(App), "Clean application teardown failed.", ex);
+            _host?.Logger.Flush();
+            _ = Dispatcher.InvokeAsync(() => Shutdown(1), DispatcherPriority.Normal);
+            return;
+        }
+
         _ = Dispatcher.InvokeAsync(() => Shutdown(0), DispatcherPriority.Normal);
     }
 

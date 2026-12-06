@@ -22,6 +22,9 @@ public enum WindowCloseAction
 /// </summary>
 public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 {
+    /// <summary>Upper bound for explicit-exit lifecycle teardown before AERON reports a failed exit.</summary>
+    public static readonly TimeSpan ExitStopTimeout = TimeSpan.FromSeconds(15);
+
     private readonly IAppLifecycle _lifecycle;
     private readonly IFoundationHealthService _healthService;
     private readonly ICoreEventBus _eventBus;
@@ -46,6 +49,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     private string _osBaselineBadgeText = "Checking";
     private string _osBaselineSummary = string.Empty;
     private string _statusMessage = "Initializing AERON foundation...";
+    private string _exitErrorText = string.Empty;
     private bool _meetsOsBaseline = true;
     private bool _isDatabaseHealthy;
     private bool _areSecurityInvariantsLocked;
@@ -255,6 +259,13 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 
     public bool IsExplicitExitInProgress => Volatile.Read(ref _exitInitiated) != 0;
 
+    /// <summary>Visible, redacted message when an explicit exit did not complete. Empty otherwise.</summary>
+    public string ExitErrorText
+    {
+        get => _exitErrorText;
+        private set => SetProperty(ref _exitErrorText, value);
+    }
+
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
         await RefreshHealthAsync(cancellationToken).ConfigureAwait(true);
@@ -349,11 +360,18 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         RestoreWindowRequested?.Invoke(this, EventArgs.Empty);
     }
 
-    public async Task RequestExitAsync(string reason = "Exit requested")
+    /// <summary>
+    /// Performs the explicit, complete application shutdown (Exit button, tray Exit, or
+    /// CloseToTray-disabled window close). Never minimizes to tray. Idempotent: only the first
+    /// request runs teardown. Teardown is bounded by <see cref="ExitStopTimeout"/>; if it fails or
+    /// times out, a redacted diagnostic is logged, the window is restored with a visible error, and
+    /// the owner may retry. AERON never reports exit before lifecycle reaches Stopped.
+    /// </summary>
+    public async Task<bool> RequestExitAsync(string reason = "Exit requested")
     {
         if (Interlocked.CompareExchange(ref _exitInitiated, 1, 0) != 0)
         {
-            return;
+            return false;
         }
 
         _uiDispatcher(() =>
@@ -361,18 +379,63 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
             StatusMessage = "Shutting down AERON cleanly...";
             IsHiddenToTray = false;
             IsWindowVisible = false;
+            ExitErrorText = string.Empty;
         });
 
-        // Remove tray icon immediately so zero ghost icons remain in the Windows 11 notification area.
-        _trayService.Dispose();
+        bool stopped;
+        string? failure = null;
+        try
+        {
+            var stopTask = _lifecycle.StopAsync(reason);
+            var completed = await Task.WhenAny(stopTask, Task.Delay(ExitStopTimeout)).ConfigureAwait(false);
+            if (completed != stopTask)
+            {
+                failure = "Shutdown did not finish within the allowed time.";
+                _logger.LogError(nameof(MainWindowViewModel), "Explicit exit timed out during lifecycle stop.");
+                stopped = false;
+            }
+            else
+            {
+                await stopTask.ConfigureAwait(false);
+                stopped = _lifecycle.CurrentState == AppLifecycleState.Stopped;
+                if (!stopped)
+                {
+                    failure = $"Lifecycle ended in state '{_lifecycle.CurrentState}' instead of Stopped.";
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            failure = "Shutdown failed with an internal error. See the redacted diagnostic log.";
+            _logger.LogError(nameof(MainWindowViewModel), "Explicit exit failed during lifecycle stop.", ex);
+            stopped = false;
+        }
 
-        await _lifecycle.StopAsync(reason).ConfigureAwait(false);
+        if (!stopped)
+        {
+            // Do not claim exit. Keep AERON visible and recoverable, and allow a retry.
+            Interlocked.Exchange(ref _exitInitiated, 0);
+            _uiDispatcher(() =>
+            {
+                ExitErrorText = $"AERON did not exit: {failure} AERON is still running; press Exit to retry.";
+                StatusMessage = ExitErrorText;
+                IsHiddenToTray = false;
+                IsWindowVisible = true;
+                LifecycleStateText = _lifecycle.CurrentState.ToString();
+                RestoreWindowRequested?.Invoke(this, EventArgs.Empty);
+            });
+            return false;
+        }
+
+        // Remove tray icon only after the lifecycle has stopped, so zero ghost icons remain.
+        _trayService.Dispose();
 
         _uiDispatcher(() =>
         {
             LifecycleStateText = _lifecycle.CurrentState.ToString();
             ShutdownApplicationRequested?.Invoke(this, EventArgs.Empty);
         });
+        return true;
     }
 
     public void Dispose()
