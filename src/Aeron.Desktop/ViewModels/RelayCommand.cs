@@ -6,6 +6,7 @@ namespace Aeron.Desktop.ViewModels;
 public sealed class RelayCommand : ICommand
 {
     private readonly Action _execute;
+    private readonly Action<object?>? _executeWithParameter;
     private readonly Func<bool>? _canExecute;
 
     public RelayCommand(Action execute, Func<bool>? canExecute = null)
@@ -15,16 +16,36 @@ public sealed class RelayCommand : ICommand
         _canExecute = canExecute;
     }
 
+    /// <summary>
+    /// Creates a command that receives the command parameter. The shell's navigation
+    /// and the workspace's quick actions both need the selected entry, not a global
+    /// side effect.
+    /// </summary>
+    public RelayCommand(Action<object?> execute, Func<bool>? canExecute = null)
+    {
+        ArgumentNullException.ThrowIfNull(execute);
+        _executeWithParameter = execute;
+        _canExecute = canExecute;
+    }
+
     public event EventHandler? CanExecuteChanged;
 
     public bool CanExecute(object? parameter) => _canExecute?.Invoke() ?? true;
 
     public void Execute(object? parameter)
     {
-        if (CanExecute(parameter))
+        if (!CanExecute(parameter))
         {
-            _execute();
+            return;
         }
+
+        if (_executeWithParameter is not null)
+        {
+            _executeWithParameter(parameter);
+            return;
+        }
+
+        _execute();
     }
 
     public void NotifyCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);

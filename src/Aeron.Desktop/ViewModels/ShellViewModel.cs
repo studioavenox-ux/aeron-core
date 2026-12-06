@@ -533,7 +533,7 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
             return;
         }
 
-        _foundation.RequestExitAsync("Shell close requested");
+        _ = _foundation.RequestExitAsync("Shell close requested");
     }
 
     private void RegisterScreen(IScreenViewModel screen) => _screens[screen.Key] = screen;

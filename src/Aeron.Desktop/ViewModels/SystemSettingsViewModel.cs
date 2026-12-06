@@ -300,7 +300,7 @@ public sealed class SystemSettingsViewModel : ScreenViewModelBase
             PolicyVersionText = security.PolicyVersion;
 
             OsBaselineText =
-                $"{config.Platform.MinimumRequiredRelease} (build {config.Platform.MinimumWindowsBuild.ToString(System.Globalization.CultureInfo.InvariantCulture)} or newer)";
+                $"{config.Platform.MinimumWindowsRelease} (build {config.Platform.MinimumWindowsBuild.ToString(System.Globalization.CultureInfo.InvariantCulture)} or newer)";
 
             Invariants.Clear();
             Invariants.Add(new ContextPanelItemViewModel("Remote-only inference", RemoteOnlyText));
