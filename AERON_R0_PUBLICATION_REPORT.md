@@ -126,7 +126,7 @@ branch 'arena/r0-integration' set up to track 'origin/arena/r0-integration'.
 | `main` on the remote | `git ls-remote --heads origin main` | `149c80fd8a6833923172468bc90256cd624836c5` — **unchanged** |
 | `main` locally | `git rev-parse main` | `149c80fd8a6833923172468bc90256cd624836c5` — **unchanged** |
 | `origin/main` is an ancestor of HEAD | `git merge-base --is-ancestor origin/main HEAD` | exit 0 — **yes** |
-| Commits ahead / behind | `git rev-list --left-right --count origin/main...HEAD` | `0  46` — **fast-forwardable, nothing behind** |
+| Commits ahead / behind | `git rev-list --left-right --count origin/main...HEAD` | `0  46` at the moment of publication (46 at `111cc65`); `0  48` at the current branch tip after the two documentation commits — **fast-forwardable, nothing behind** |
 | PRs closed | `gh api …/pulls?state=all` | **3 still open** (#1, #3, #8) — **none closed** |
 | Visibility / rulesets / protection | `gh api repos/…` | `public`, `private: false`, `0` rulesets, `main protected=false` — **unchanged** |
 
@@ -488,8 +488,24 @@ The published branch carries the full lineage:
                                            └── 111cc65  docs: add the R0 publication preflight
 ```
 
-**46 commits ahead of `origin/main`, 0 behind.** `origin/main` is an ancestor, so the branch can
-be fast-forwarded into `main` with no conflict resolution and no history rewrite.
+**48 commits ahead of `origin/main`, 0 behind** at the current tip `1d07c4a` — 46 at the
+published R0 content commit `111cc65`, plus the two documentation commits that carry this report.
+`origin/main` is an ancestor, so the branch can be fast-forwarded into `main` with no conflict
+resolution and no history rewrite.
+
+Independently confirmed by GitHub's own compare API (server-side, authoritative):
+
+```
+$ gh api repos/studioavenox-ux/aeron-core/compare/main...arena/r0-integration \
+    --jq '.merge_base_commit.sha, .ahead_by, .behind_by, .status'
+149c80fd8a6833923172468bc90256cd624836c5
+48
+0
+ahead
+```
+
+The merge base is `origin/main` itself — confirming that `main` is a direct ancestor of the
+published branch.
 
 ### 8.2 The recovery snapshot
 
@@ -602,6 +618,7 @@ ea7b46d HEAD@{2026-12-06 02:02:07 +0000}: checkout: moving from main to arena/68
 | Local commit `8e9f404` | **lost** (local-only, never pushed). Its *content* is preserved and now published at `ff16d1b`. |
 | Working-tree content | ✅ the environment restored the R0 working tree on top of the fresh clone; every file was verified **byte-identical** (by blob hash) to the published commit before the branch was restored |
 | Any change to the published content? | **None.** The working tree was confirmed to equal the published tree, then checked out; the tree SHA is identical (`479d0bc7030b49ba05becbf1288281d90c674fb7` on both sides) |
+| Local history depth | The second clone was **shallow** (`.git/shallow` present), so local commit counts were truncated and under-reported (19 instead of 48). Corrected with `git fetch --unshallow origin`; the restored local count now matches GitHub's compare API exactly (48 ahead, 0 behind). The **push itself was unaffected** — the remote holds the full history and every SHA in this report was verified against it. |
 
 **No publication work was lost.** The second incident is, if anything, evidence that the
 published branch — not the local clone — is now the durable record.
