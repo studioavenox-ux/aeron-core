@@ -55,6 +55,38 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File scripts/measure-apex-m1.ps1 -SelfTest
 
+      - name: Parse the T9 APEX verification script with the real PowerShell parser
+        shell: pwsh
+        run: |
+          $files = @(
+            '.\scripts\verify-apex-t9.ps1',
+            '.\scripts\test-verify-apex-t9.ps1'
+          )
+          $total = 0
+          foreach ($file in $files) {
+            $resolved = (Resolve-Path -LiteralPath $file).Path
+            $errors = $null
+            $tokens = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($resolved, [ref]$tokens, [ref]$errors)
+            if ($null -ne $errors -and @($errors).Count -gt 0) {
+              foreach ($err in @($errors)) {
+                Write-Host "::error title=PowerShell parse error::$file line $($err.Extent.StartLineNumber): $($err.Message)"
+              }
+              $total += @($errors).Count
+            }
+            else {
+              Write-Host "PowerShell parse OK: $file"
+            }
+          }
+          if ($total -gt 0) {
+            Write-Error "PowerShell parser reported $total error(s). The scripts cannot be trusted."
+            exit 1
+          }
+
+      - name: Verify the T9 APEX verification script exit-code contract and safety invariants
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/test-verify-apex-t9.ps1
+
       - name: Restore solution packages
         run: dotnet restore Aeron.sln
 
