@@ -29,6 +29,7 @@ public sealed class AppLifecycleCoordinator : IAppLifecycle
     private readonly SemaphoreSlim _transitionGate = new(1, 1);
     private readonly CancellationTokenSource _shutdownCts = new();
     private readonly List<Func<CancellationToken, Task>> _shutdownHooks = [];
+    private readonly List<(string Name, Func<CancellationToken, Task<Result>> Step)> _optionalStartupSteps = [];
 
     private readonly IAppPaths _paths;
     private readonly ISecureConfigStore _configStore;
@@ -155,6 +156,28 @@ public sealed class AppLifecycleCoordinator : IAppLifecycle
         return new HookRegistration(this, shutdownHook);
     }
 
+    /// <summary>
+    /// Registers a startup step that runs after the lifecycle reaches Running. Steps are isolated: a failed
+    /// result or an exception is logged as a warning and does not fault AERON, because the step is optional.
+    /// Cancellation still propagates. Steps must be registered before <see cref="StartAsync"/>.
+    /// </summary>
+    public void RegisterOptionalStartupStep(string name, Func<CancellationToken, Task<Result>> step)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(step);
+
+        lock (_stateLock)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_currentState != AppLifecycleState.Uninitialized)
+            {
+                throw new InvalidOperationException("Optional startup steps must be registered before startup.");
+            }
+
+            _optionalStartupSteps.Add((name, step));
+        }
+    }
+
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed), this);
@@ -239,6 +262,8 @@ public sealed class AppLifecycleCoordinator : IAppLifecycle
                     .RecordTransitionAsync(InstanceId, AppLifecycleState.Running, "Foundation ready", startedAt, token)
                     .ConfigureAwait(false);
 
+                await RunOptionalStartupStepsAsync(token).ConfigureAwait(false);
+
                 _logger.LogInfo(nameof(AppLifecycleCoordinator), "AERON foundation entered Running state.");
             }
             catch (Exception ex)
@@ -263,6 +288,42 @@ public sealed class AppLifecycleCoordinator : IAppLifecycle
         finally
         {
             _transitionGate.Release();
+        }
+    }
+
+    private async Task RunOptionalStartupStepsAsync(CancellationToken token)
+    {
+        List<(string Name, Func<CancellationToken, Task<Result>> Step)> steps;
+        lock (_stateLock)
+        {
+            steps = [.. _optionalStartupSteps];
+        }
+
+        foreach (var (name, step) in steps)
+        {
+            try
+            {
+                var result = await step(token).ConfigureAwait(false);
+                if (result.IsFailure)
+                {
+                    _logger.LogWarning(
+                        nameof(AppLifecycleCoordinator),
+                        "Optional startup step did not complete; AERON continues without it.",
+                        new Dictionary<string, string?> { ["step"] = name, ["errorCode"] = result.ErrorCode });
+                }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(
+                    nameof(AppLifecycleCoordinator),
+                    "Optional startup step failed unexpectedly; AERON continues without it.",
+                    new Dictionary<string, string?> { ["step"] = name },
+                    ex);
+            }
         }
     }
 

@@ -32,7 +32,7 @@
 | **D2-10** (`UNRESOLVED`) | Secret-shaped material in state files and diagnostics. Open questions: ACL hardening of DPAPI-protected vault material; whether vault bytes must be barred from logging. Alternatives A (structural logger ban), B (SHA-256 fingerprint), C (DPAPI blob prefix in redaction filter). Recommendation A+B. | **Does not cover memory or document at-rest encryption.** Left unchanged by this proposal. |
 | **D2-05** (`UNRESOLVED`) | Vault envelope encryption and algorithm policy. Recommendation A: AES-256-GCM with DPAPI-protected data key. | Relevant as a precedent for key handling. Implementing an algorithm is not approving it. |
 | **D2-06** (`UNRESOLVED`) | Vault key recovery and backup. Recommendation B: Owner-passphrase-wrapped data key in backup. Rejects DPAPI blobs as restorable after a device reset. | Relevant to recovery design (section 5). |
-| **D2-11** (proposed new entry, **not created**) | Memory and document at-rest encryption. | Recommended home for the decision in OD-1. Creating it is an Owner act. |
+| **D2-11** (**open**, `UNRESOLVED`) | Memory and document at-rest encryption. | Recommended home for the decision in OD-1. The entry was opened on 2026-12-05 under Season 2 Mission 01 (R0) so the decision has a record. Opening it selected no option and resolved nothing; **OD-1 is still open and unapproved.** |
 
 ---
 
@@ -230,7 +230,7 @@ All options are PROPOSED. None is approved. The recommendation column records wh
 | **OD-7** | Backup scope, destination and retention | Local encrypted snapshot plus envelope · off-device copy (separate decision, named provider) · exclude memory from backup. Retention period and count. Whether AERON keeps its own copy of source documents. | **Local encrypted snapshot plus envelope.** No off-device destination. Retention to be set by the Owner. |
 | **OD-8** | Persistence enablement | Remain `Disabled` until S2 approval · enable after spike evidence | **Remain `Disabled`.** Persistence is enabled only by a later, explicit Owner approval after D2-10, D2-11 and the spike report are both recorded. |
 
-Until the Owner records these, D2-10 stays **UNRESOLVED**, D2-11 is **not created**, and production persistence stays **disabled**.
+Until the Owner records these, D2-10 stays **UNRESOLVED**, D2-11 stays **open and `UNRESOLVED`** (the entry exists as of 2026-12-05; no option has been selected), and production persistence stays **disabled**.
 
 ---
 
@@ -257,4 +257,4 @@ Until the Owner records these, D2-10 stays **UNRESOLVED**, D2-11 is **not create
 
 ---
 
-*PROPOSED. NOT APPROVED. Owner decisions OD-1 to OD-8 are open. D2-10 is UNRESOLVED. D2-11 is not created.*
+*PROPOSED. NOT APPROVED. Owner decisions OD-1 to OD-8 are open. D2-10 is UNRESOLVED. D2-11 is open in the register (`UNRESOLVED`) with no Owner decision.*

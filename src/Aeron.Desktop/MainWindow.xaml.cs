@@ -5,18 +5,31 @@ using Aeron.Desktop.ViewModels;
 
 namespace Aeron.Desktop;
 
-public partial class MainWindow : Window
+public partial class MainWindow : Window, IShellWindowController
 {
     private readonly MainWindowViewModel _viewModel;
 
     public MainWindow(MainWindowViewModel viewModel)
+        : this(viewModel, shell: null)
+    {
+    }
+
+    /// <summary>
+    /// Creates the main window for the AERON shell.
+    /// </summary>
+    /// <param name="viewModel">The foundation view model that owns the lifecycle, tray, and exit behaviour.</param>
+    /// <param name="shell">
+    /// The Mission 07 shell view model. When null the window keeps the legacy foundation
+    /// data context, which is the path the foundation regression tests use.
+    /// </param>
+    public MainWindow(MainWindowViewModel viewModel, ShellViewModel? shell)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
         _viewModel = viewModel;
 
         InitializeComponent();
 
-        DataContext = _viewModel;
+        DataContext = shell ?? (object)viewModel;
         Icon = BrandIconFactory.CreateWindowIcon();
 
         _viewModel.HideToTrayRequested += OnHideToTrayRequested;
@@ -28,22 +41,27 @@ public partial class MainWindow : Window
     {
         ArgumentNullException.ThrowIfNull(e);
 
-        var action = _viewModel.HandleWindowClosing();
-        if (action == WindowCloseAction.MinimizeToTray)
+        // D-M1-03: Closing the main window (X) minimizes AERON to the system tray
+        // when Close-to-Tray is enabled and no explicit exit is in progress. The
+        // AERON process keeps running (lifecycle, SQLite, logger, and tray icon
+        // all stay alive); the window is hidden, not closed.
+        if (!_viewModel.IsExplicitExitInProgress && _viewModel.CloseToTray)
         {
             e.Cancel = true;
+            _viewModel.MinimizeToTray();
             return;
         }
 
+        // Close-to-Tray disabled: cancel the immediate close so lifecycle, SQLite,
+        // logger, and system tray shut down deterministically before exiting.
         if (!_viewModel.IsExplicitExitInProgress)
         {
-            // CloseToTray is disabled: cancel immediate raw close so lifecycle, SQLite,
-            // logger, and system tray shut down deterministically before exiting.
             e.Cancel = true;
             _ = _viewModel.RequestExitAsync("Main window closed with CloseToTray disabled");
             return;
         }
 
+        // Explicit exit in progress: allow the window to close and complete shutdown.
         base.OnClosing(e);
     }
 
@@ -76,6 +94,34 @@ public partial class MainWindow : Window
         ShowInTaskbar = false;
         Hide();
     }
+
+    /// <inheritdoc />
+    public bool IsMaximized => WindowState == WindowState.Maximized;
+
+    /// <summary>
+    /// Attaches the Mission 07 shell as the window's data context. The composition root
+    /// calls this after the window exists, because the shell needs the window to provide
+    /// the native window controls.
+    /// </summary>
+    public void AttachShell(ShellViewModel shell)
+    {
+        ArgumentNullException.ThrowIfNull(shell);
+        DataContext = shell;
+    }
+
+    /// <inheritdoc />
+    public void MinimizeToTray() => HideToSystemTray();
+
+    /// <inheritdoc />
+    public void ToggleMaximize()
+    {
+        WindowState = WindowState == WindowState.Maximized
+            ? WindowState.Normal
+            : WindowState.Maximized;
+    }
+
+    /// <inheritdoc />
+    public void RequestClose() => Close();
 
     private void OnHideToTrayRequested(object? sender, EventArgs e) => HideToSystemTray();
 

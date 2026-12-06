@@ -1,0 +1,111 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="clr-namespace:Aeron.Desktop.ViewModels"
+                    xmlns:views="clr-namespace:Aeron.Desktop.Views">
+
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Aeron.Controls.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+
+    <!-- ================= Reusable row templates ========================= -->
+
+    <DataTemplate x:Key="AeronCapabilityRowTemplate" DataType="{x:Type vm:CapabilityRowViewModel}">
+        <Grid Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Ellipse Grid.Column="0"
+                     Style="{StaticResource AeronStateDotStyle}"
+                     Width="7" Height="7"
+                     Margin="0,5,10,0"
+                     VerticalAlignment="Top" />
+
+            <StackPanel Grid.Column="1" Margin="0,0,12,0">
+                <TextBlock Text="{Binding Name}" Style="{StaticResource AeronValueStyle}" FontSize="12.5" />
+                <TextBlock Text="{Binding Detail}" Style="{StaticResource AeronCaptionStyle}" Margin="0,2,0,0" />
+            </StackPanel>
+
+            <TextBlock Grid.Column="2"
+                       Text="{Binding StateText}"
+                       Style="{StaticResource AeronCaptionStyle}"
+                       VerticalAlignment="Top" />
+        </Grid>
+    </DataTemplate>
+
+    <DataTemplate x:Key="AeronAuditRowTemplate" DataType="{x:Type vm:AuditEntryRowViewModel}">
+        <Border Style="{StaticResource AeronDataRowStyle}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="70" />
+                    <ColumnDefinition Width="185" />
+                    <ColumnDefinition Width="220" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="120" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Column="0"
+                           Text="{Binding Sequence}"
+                           Style="{StaticResource AeronMonoStyle}"
+                           FontSize="11.5"
+                           VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1"
+                           Text="{Binding RecordedAtDisplay}"
+                           Style="{StaticResource AeronMonoStyle}"
+                           FontSize="11.5"
+                           VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2"
+                           Text="{Binding Kind}"
+                           Style="{StaticResource AeronValueStyle}"
+                           FontSize="12"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="3"
+                           Text="{Binding DetailCode}"
+                           Style="{StaticResource AeronMonoStyle}"
+                           FontSize="11.5"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="4"
+                           Text="{Binding CorrelationDisplay}"
+                           Style="{StaticResource AeronMonoStyle}"
+                           FontSize="11.5"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" />
+            </Grid>
+        </Border>
+    </DataTemplate>
+
+    <!-- ================= Screen templates =============================== -->
+
+    <DataTemplate DataType="{x:Type vm:AssistantWorkspaceViewModel}">
+        <views:AssistantWorkspaceView />
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:ActiveConversationViewModel}">
+        <views:ActiveConversationView />
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:VoiceInterfaceViewModel}">
+        <views:VoiceInterfaceView />
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:OverviewDashboardViewModel}">
+        <views:OverviewDashboardView />
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:SecurityDashboardViewModel}">
+        <views:SecurityDashboardView />
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:ActivityAuditViewModel}">
+        <views:ActivityAuditView />
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type vm:SystemSettingsViewModel}">
+        <views:SystemSettingsView />
+    </DataTemplate>
+
+</ResourceDictionary>
