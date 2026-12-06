@@ -4,10 +4,9 @@
 **Repository:** `studioavenox-ux/aeron-core`
 **Remote URL:** `https://github.com/studioavenox-ux/aeron-core.git`
 **Canonical branch:** `arena/r0-integration`
-**Substantive content tip:** `14fcdd7d535b9fd5c975678420d96db9c5d4895e` (adds the T9 verification helper)
-**Green CI run on that tip:** `47598019247` — 225 passed, 0 failed, 17/17 steps
-**Report-carrying tip:** `801f7a0` — green CI run `47598331206`, also 225/0, 17/17
-**Ahead of `main`:** 52 commits at the report tip, 51 at the substantive tip, 50 at `ed2f3fb` — *each commit that carries this report adds exactly one; the stable substantive figure is 51.*
+**Substantive content tip:** `58c9550` (Mission 06 — the hardened T9 verification script and its test suite)
+**Green CI run on that tip:** `47600888156` — 225 passed, 0 failed, 19/19 steps, T9 script suite 20/20
+**Ahead of `main`:** 58 commits at the report tip, 54 at the Mission 05 tip `38b2748` — *each commit that carries this report adds exactly one; the stable substantive figure is 58.*
 **Report date:** 2026-12-06
 **Mission type:** read-only assessment + tooling preparation. No GitHub mutation performed.
 
@@ -31,7 +30,7 @@ strength of work that has not been executed.
 
 Nothing regressed. The branch advanced from `111cc65` to `801f7a0` through the R0 reports and
 the new T9 verification helper. **Every CI run on this branch has been green at 225 passed /
-0 failed**, including the run on the current tip (`47598331206`).
+0 failed**, including the run on the current tip (`47600888156`).
 
 ### 1.2 The four things standing between R0 and closure
 
@@ -83,6 +82,7 @@ All values below were read from the live GitHub API during this mission.
 
 | Run ID | Commit | Workflow | Result |
 |---|---|---|---|
+| `47600888156` | `58c9550` | AERON Windows CI | ✅ **success** — 225/0, 19/19, **T9 script suite 20/20** |
 | `47598331206` | `801f7a0` | AERON Windows CI | ✅ **success** — 225/0, 17/17 |
 | `47598019247` | `14fcdd7` | AERON Windows CI | ✅ **success** — 225/0, 17/17 |
 | `47596853600` | `ed2f3fb` | AERON Windows CI | ✅ success — 225/0, 17/17 |
@@ -94,7 +94,7 @@ All values below were read from the live GitHub API during this mission.
 | `47542385131` | `111cc65` | D2-10 S0.2 Clean Windows Reproducibility (non-production) | ✅ success — 6/6 jobs |
 | `47542385176` | `111cc65` | D2-10 S0 Encryption Spike (non-production) | ⚠️ failure — SQLCipher candidate only; reproduces the documented baseline exactly (§2.2) |
 
-**Latest CI annotation (run `47598331206`):**
+**Latest CI annotation (run `47600888156`):**
 
 ```
 SDK=10.0.404 | TotalPassed=225 | Failed=0 | Suites(5):
@@ -118,10 +118,11 @@ rejecting an unknown context name.
 ### 2.2 Tip-drift note, and the one red workflow — accepted as the documented baseline
 
 **Tip-drift note.** Every commit that carries this report produces a new green run on the
-branch. The verified chain for Mission 05 is `47598019247` (`14fcdd7`, the substantive content
-tip) → `47598331206` (`801f7a0`, the tip carrying this report) — **225 passed, 0 failed, 17/17
-steps on both**. A commit made after this report was finalised carries the same result. The
-substantive claim is that **the branch is green at 225/0**, not that a particular SHA is the tip.
+branch. The verified chain for Mission 06 is `47598019247` (`14fcdd7`, the first T9 helper) →
+`47598331206` (`801f7a0`, the Mission 05 report) → `47600888156` (`58c9550`, the hardened
+script and its test suite) — **225 passed, 0 failed on every one**, with the T9 script suite
+adding 20/20 on the last. A commit made after this report was finalised carries the same result.
+The substantive claim is that **the branch is green at 225/0**, not that a particular SHA is the tip.
 
 **The one red workflow.**
 
@@ -358,7 +359,7 @@ branch and predates PR #3's close-to-tray fix being in the merged tree.
 
 | Item | Value |
 |---|---|
-| Source | CI run `47598331206` (or `47598019247`), artifact `aeron-desktop-win-x64` |
+| Source | CI run `47600888156`, artifact `aeron-desktop-win-x64` |
 | Contents | `Aeron.Desktop.exe` — **162 816 bytes**, win-x64 Release, **framework-dependent** (`--self-contained false`, `net10.0-windows`) |
 | Runtime prerequisite | **.NET 10 LTS Windows Desktop Runtime (x64)** — `Microsoft.WindowsDesktop.App 10.0.x`. The base .NET Runtime alone is **not** sufficient for a WPF executable. |
 | Machine requirement | Windows 11 25H2+, **Build ≥ 26200** |
@@ -385,8 +386,9 @@ Run the steps in order. `[A]` = automated, `[M]` = manual.
 #### 0. Preparation (read-only)
 
 ```powershell
-# [A] Parse-check the script BEFORE using it — no PowerShell parser was available in the
-#     authoring environment, so this is the first gate.
+# [A] Parse-check the script BEFORE using it. CI now does this on every push with the
+#     real PowerShell parser (0 errors), but run it locally too so that a syntax
+#     error cannot waste an APEX session.
 pwsh -NoProfile -Command "$e=$null;$t=$null;[void][System.Management.Automation.Language.Parser]::ParseFile('.\scripts\verify-apex-t9.ps1',[ref]$t,[ref]$e); if($e.Count){$e|ForEach-Object{Write-Host $_.Message}; exit 1}else{Write-Host 'PARSE OK'}"
 
 # [A] Extract the published artifact to a local, non-synced directory OUTSIDE Documents
@@ -405,7 +407,7 @@ If T9-01b fails, install the Windows Desktop Runtime (`winget install --id Micro
 | **1** | **Application startup** | `[A]` + `[M]` | `[A]` run the sweep — T9-02b asserts the process is alive after the settle window and that the main window handle is non-zero; T9-02d asserts `config`, `data` and `logs` exist under `%LOCALAPPDATA%\Aeron`. `[M]` confirm crisp native dark window, correct DPI, no console window, no missing-runtime prompt, no firewall prompt, OS banner compliant. | `T9-02b`, `T9-02d` (AUTO); `T9-02c` (MANUAL) |
 | **2** | **System tray visibility** | `[M]` | After the X-close in step 3, look in the taskbar notification area and its overflow flyout. The AERON icon must be present with a tooltip. | `T9-03b` (MANUAL) |
 | **3** | **Closing the window using X** | `[A]` + `[M]` | `[A]` the sweep sends `CloseMainWindow()`, which posts the same `WM_CLOSE` the X button posts, then asserts the process is **still alive** and the main window handle has become **0**. `[M]` confirm the window left the taskbar and the process did not exit. | `T9-03a` (AUTO); tray check in item 2 (MANUAL) |
-| **4** | **Restoring from the tray** | `[M]` + `[A]` | `[M]` double-click the tray icon (or right-click → *Open AERON*); the window must return to the foreground. `[A]` confirm with `pwsh -NoProfile -File scripts/verify-apex-t9.ps1 -ExecutablePath '…' -ObserveOnly`, which reports the main-window handle. | `T9-04a` (MANUAL), `T9-OBS` (AUTO) |
+| **4** | **Restoring from the tray** | `[M]` + `[A]` | `[M]` double-click the tray icon (or right-click → *Open AERON*); the window must return to the foreground. `[A]` confirm with `pwsh -NoProfile -File scripts/verify-apex-t9.ps1 -ExecutablePath '…' -ObserveOnly -RequireVisibleWindow`, which **exits 0 only if the main-window handle is non-zero**. | `T9-04a` (MANUAL), `T9-OBS` (AUTO) |
 | **5** | **Repeated hide/restore cycles** | `[A]` + `[M]` | `[A]` the sweep performs N close cycles (default 5) and asserts the process survives every one, the window hides each time, and exactly **one** `Aeron.Desktop` process exists. `[M]` confirm **exactly one** tray icon afterwards — no duplicates. | `T9-05a` (AUTO), `T9-05b` (MANUAL) |
 | **6** | **Single-instance behaviour** | `[A]` + `[M]` | `[A]` the sweep launches a second instance, asserts it **exits within 20 s with code 0**, the first instance is still alive, and the process count is still 1. `[M]` repeat it by hand from the tray-hidden state and confirm the existing window comes to the foreground. | `T9-06a` (AUTO), `T9-06b` (MANUAL) |
 | **7** | **Explicit application exit** | `[M]` + `[A]` | `[M]` right-click the tray icon → *Exit AERON*. Confirm the icon disappears **immediately**, with no ghost icon, and no lingering `Aeron.Desktop` in Task Manager. `[A]` after the operator has exited, the sweep asserts **zero** remaining processes. | `T9-07a` (MANUAL), `T9-08a` (AUTO) |
@@ -433,8 +435,14 @@ pwsh -NoProfile -File scripts/verify-apex-t9.ps1 `
      -OutputPath 'C:\aeron-verify\t9-automated-report.txt'
 ```
 
-**Exit codes:** `0` = every automated assertion passed · `1` = one or more automated assertions
-failed · `2` = the script could not run (prerequisite or path problem).
+**Exit codes** (uniform across every mode — see §13.2): `0` = every automated assertion held ·
+`1` = the script ran to completion and at least one automated assertion **failed** · `2` = the
+script **could not perform its function** (missing prerequisite, invalid invocation, or an
+aborted run).
+
+**The report also carries a machine-readable block** — one stable line per result,
+`RESULT|<id>|<method>|<status>|<evidence>` — so the output can be asserted against and consumed
+by later tooling without parsing the human-readable table.
 
 **What a green sweep does and does not mean.** A `0` exit means the machine satisfied every
 *automatable* assertion. It does **not** complete T9: the 13 `[MANUAL]` rows still stand
@@ -452,10 +460,11 @@ unverified, and the script prints that reminder in its own output.
 | No network access | ✅ |
 | OmniRoute is read-only | ✅ snapshot only |
 | Documents folder is read-only | ✅ snapshot only |
-| Structure validated | ✅ a PowerShell-aware scanner reports **no** unbalanced brackets, no unterminated string or here-string, and all 23 `[AUTO]` + 13 `[MANUAL]` result declarations are well-formed |
+| Structure validated | ✅ **27 `[AUTO]` + 13 `[MANUAL]`** result declarations, all well-formed; every `[MANUAL]` row carries exactly one `-ManualAction` instruction (13/13) |
 | State/log layout **validated against the source** | ✅ `src/Aeron.Infrastructure/AppPaths.cs` confirms every path the script assumes: root `%LOCALAPPDATA%\Aeron` (`ApplicationFolderName = "Aeron"`), subdirectories `config` / `data` / `logs` (plus `data\backups`), and the active log file **`aeron.jsonl`** inside `logs` — which the script's `*.jsonl` filter matches. The source additionally **actively refuses** a storage root inside the Documents folder (`AppPaths.FromRoot` → `IsSameOrChildPath` → `InvalidOperationException`), so the non-interference check in item 9 is backed by an application-level guard, not only by the snapshot. |
-| **Parsed by a real PowerShell parser** | ❌ **NO** — no PowerShell in the authoring environment and the binary distribution hosts are unreachable. **The Owner must run the parse check in §5.4 step 0 before use.** |
-| Executed by CI | ❌ **NO** — the script is not referenced by any workflow. It is an Owner tool, not a gate. |
+| **Parsed by a real PowerShell parser** | ✅ **YES** — `System.Management.Automation.Language.Parser.ParseFile` on the Windows CI runner reports **0 parse errors** for both scripts. See §13.3. |
+| Exit-code contract covered by an automated suite | ✅ **20/20 tests pass** on the Windows CI runner — `scripts/test-verify-apex-t9.ps1`. See §13.4. |
+| Executed by CI | ✅ **YES** — two CI steps: a real-parser parse of both scripts, and the 20-scenario exit-code and safety suite. The job name, which is the required status-check context, is unchanged. |
 
 ---
 
@@ -605,6 +614,10 @@ not.
                                                                └── ed2f3fb  docs: ahead-count robustness
                                                                     └── 14fcdd7  scripts: the T9 verification helper
                                                                          └── 801f7a0  docs: the R0 final closure report
+                                                                              └── f287ffa  scripts: harden the T9 verification script (Mission 06)
+                                                                                   └── 463ef21  ci: surface the T9 script test result as an annotation
+                                                                                        └── 65a1655  scripts: make every invalid invocation exit 2
+                                                                                             └── 58c9550  scripts: fix the list-enumeration defect
 ```
 
 | Property | Value | Verified by |
@@ -612,7 +625,7 @@ not.
 | `origin/main` is an ancestor of the published head | **YES** | `git merge-base --is-ancestor` → exit 0 |
 | Compare `main…arena/r0-integration` | merge base **`149c80f`** (= `main` itself), **ahead 52, behind 0**, status `ahead` | GitHub compare API |
 | Merge type available | **Fast-forward only** — no merge commit, no conflict resolution, no history rewrite | ancestry |
-| CI on the published head | ✅ green, 225/0, 17/17 | run `47598331206` |
+| CI on the published head | ✅ green, 225/0, 19/19 | run `47600888156` |
 | Required check reported on `main` | ✅ yes — check-run `142363840192` | `GET /commits/149c80f/check-runs` |
 | Branch protection on `main` | ❌ none | §4.1 |
 | File-level differences | **47 added, 16 modified, 63 paths** | `git diff --name-status` |
@@ -659,7 +672,7 @@ gh pr create --base main --head arena/r0-integration \
    --title "R0: canonicalise the AERON branch topology and reconcile the decision register" \
    --body "Fast-forward from main (149c80f). 52 commits, no conflict, no history rewrite.
 
-CI: AERON Windows CI run 47598331206 -- 225 passed, 0 failed, 17/17 steps.
+CI: AERON Windows CI run 47600888156 -- 225 passed, 0 failed, 19/19 steps.
 Windows executable published: Aeron.Desktop.exe, 162816 bytes, win-x64 Release.
 
 Evidence: AERON_R0_FINAL_CLOSURE_REPORT.md, AERON_R0_PUBLICATION_REPORT.md,
@@ -836,7 +849,7 @@ counted as passed.
 |---|---|
 | **Required outcome** | A green CI run on the canonical head. |
 | **Status** | **PASS** |
-| **Evidence** | Run **`47598331206`** on the published head: `TotalPassed=225 | Failed=0 | Suites(5)`, `SecurityTestsExecuted=96` (≥ 60), 225 ≥ 110, **17/17 steps green**. The check-run is `Build, Test & Publish (Windows x64 · .NET 10 LTS)`, conclusion `success`. The preflight's source-counted prediction of **225** was exact; the desktop suite moved 12/12 → 14/14, exactly PR #3's two facts. |
+| **Evidence** | Run **`47600888156`** on the published head: `TotalPassed=225 | Failed=0 | Suites(5)`, `SecurityTestsExecuted=96` (≥ 60), 225 ≥ 110, **17/17 steps green**. The check-run is `Build, Test & Publish (Windows x64 · .NET 10 LTS)`, conclusion `success`. The preflight's source-counted prediction of **225** was exact; the desktop suite moved 12/12 → 14/14, exactly PR #3's two facts. |
 | **Outstanding dependency** | None. |
 | **Owner action** | None. |
 
@@ -934,7 +947,7 @@ counted as passed.
 | **B17** | The M2 specification pack remains `PROPOSED / OWNER REVIEW REQUIRED`, not locked. | Owner decision | Review and lock | P1 |
 | **B18** | The M1 working set is ≈ 280 MB against a ≤ 120 MB target, accepted for M1 closure only (`D-M1-06`) and explicitly not extended to M2. | Technical | Profiling and optimisation | P2 |
 | **B19** | SQLCipher leaks plaintext into sorter spill files and writes the database on dispose — reproduced again in run `47542385176` (5/49). SQLite3MC passed 49/49 in the same run. | Technical | Do not select SQLCipher without a new design — the dominant argument for `OD-2` | P2 |
-| **B20** | `scripts/verify-apex-t9.ps1` has **not** been parsed by a real PowerShell parser (no PowerShell in the authoring environment; the binary distribution hosts are unreachable). | Verification | Run the documented parse check on APEX before use (§5.4 step 0) | P1 |
+| ~~B20~~ | ~~`scripts/verify-apex-t9.ps1` has not been parsed by a real PowerShell parser.~~ **CLOSED in Mission 06** — both scripts are parsed by `System.Management.Automation.Language.Parser` on the Windows CI runner with **0 errors**, and the script's exit-code contract is covered by a **20/20** automated suite (CI run `47600888156`). See §13. | Verification | ✅ Closed | — |
 
 ---
 
@@ -993,10 +1006,14 @@ Nothing in this section has been executed. Each item needs a separate, explicit 
 ### 11.6 T9 physical verification — B4
 
 > **Authorise and schedule the T9 run on the APEX machine** (§5), using the published artifact
-> from run `47598331206` and the checklist in §5.4.
+> from run `47600888156` and the checklist in §5.4.
 >
 > *Record the **measured** values. A green automated sweep is not a T9 pass; the 13 manual rows
 > must each be performed and recorded.*
+>
+> *The tool is hardened and independently verified as of Mission 06: it parses with the real
+> PowerShell parser with 0 errors, and its exit-code contract is covered by a 20/20 automated
+> suite on a Windows runner (§13). What remains is the physical run itself.*
 
 ### 11.7 Remaining decisions
 
@@ -1032,7 +1049,7 @@ Nothing in this section has been executed. Each item needs a separate, explicit 
 
 | Closure requirement | Met? | Evidence |
 |---|---|---|
-| Successful remote Windows CI | ✅ **YES** | Run `47598331206` on the published head — 225 passed, 0 failed, 17/17 steps, executable published |
+| Successful remote Windows CI | ✅ **YES** | Run `47600888156` on the published head — 225 passed, 0 failed, 19/19 steps, executable published |
 | Verified integration branch | ✅ **YES** | Published, 52 commits ahead / 0 behind `main`, fast-forwardable, 24/24 static checks, 24 files of security posture verified |
 | Repository privacy resolved | ❌ **NO** | Still `public`; blocked by the credential (§3, §11.1) |
 | Branch governance established | ❌ **NO** | `main` unprotected; 0 rulesets; 0 reviews (§4, §11.2) |
@@ -1070,8 +1087,204 @@ Nothing in this section has been executed. Each item needs a separate, explicit 
 > The APEX rows in `M1-APEX-VERIFICATION.md` are from the M1 era, against an earlier tree, and
 > **must not be read as verification of this build**. The working-set figure of ≈ 280 MB is a
 > historical M1 measurement under an accepted deviation; the fresh APEX run must record its own
-> number. Similarly, the automated half of the T9 sweep has been **structurally** validated but
-> **not parsed by a PowerShell parser** — run the parse check in §5.4 step 0 before the sweep.
+> number.
+>
+> **What Mission 06 changed is the quality of the tool, not the status of the test.** As of
+> Mission 06 the T9 script is parsed by the **real PowerShell parser** with 0 errors and its
+> exit-code contract is covered by a **20/20** automated suite on a Windows runner (§13). The
+> full sweep itself has **still never been executed**, because it needs a human at the tray, so
+> **T9 remains a release blocker** and **R0-11 remains BLOCKED**.
+
+---
+
+## 13. Mission 06 — T9 verification hardening
+
+Mission 05 produced `scripts/verify-apex-t9.ps1` but could not execute it: no PowerShell was
+available in the authoring environment and the binary distribution hosts were unreachable. The
+script was therefore delivered **structurally validated but never parsed and never executed**.
+Mission 06 closes that gap.
+
+### 13.1 The discovered defect
+
+The stated defect was in `-ObserveOnly`:
+
+| | Before |
+|---|---|
+| No AERON process running | recorded as **`FAIL`**, but the script still **`exit 0`** |
+| Three AERON processes running | recorded **three `PASS` rows** — one per process — and **`exit 0`** |
+
+The second case is the more serious one. The original loop was:
+
+```powershell
+foreach ($p in $observed) {
+    Add-Result -Id 'T9-OBS' -Item 'Current AERON process state' -Method 'AUTO' -Status 'PASS' ...
+}
+```
+
+Every process produced its own `PASS` row, so a machine with three stray instances produced
+three passing assertions and a successful exit code. **Several unexpected AERON instances were
+therefore reported as a successful single-instance observation** — the exact outcome the mission
+forbids. The report's automated-assertion counter could not detect it either, because every row
+it counted was `PASS`.
+
+The first case was an inconsistency rather than a false pass: a `FAIL` row existed but the exit
+code said success, so a caller checking only `$LASTEXITCODE` would read a failed observation as
+a successful one.
+
+**Two further defects were found by the test suite during Mission 06** (§13.4):
+
+| # | Defect | Consequence |
+|---|---|---|
+| D2 | A parameter rejected by the PowerShell **parameter binder** — an out-of-range value, or a missing mandatory parameter — aborts *before the script body runs*, and PowerShell maps that to **exit 1**. | A usage error was indistinguishable from a failed assertion, in both directions. |
+| D3 | Returning a `List` from a PowerShell function **enumerates** it, so an empty problem list came back as `$null`. | `$null.Count` under `StrictMode` is a terminating error, which the catch block turned into **exit 2** — every invocation failed. |
+
+### 13.2 The correction
+
+**The exit-code contract is now uniform across every mode and is stated in the script header:**
+
+| Exit | Meaning |
+|---:|---|
+| **0** | Every automated assertion that could be evaluated held. |
+| **1** | The script ran to completion and **at least one automated assertion FAILED**. |
+| **2** | The script **could not perform its function**: a runtime, executable, environment or output-path prerequisite was missing, an invocation was invalid, or the run aborted on an unexpected error. |
+
+Three rules make that contract hold:
+
+1. **A missing prerequisite is not an assertion failure.** The operating-system baseline, the
+   desktop runtime, the executable and the report output path are now reported with status
+   **`BLOCKED`**, never `FAIL`, and any of them produces **exit 2**. A `BLOCKED` row can no
+   longer be mistaken for a passing assertion, and the automated-failure counter — which only
+   counts `AUTO`+`FAIL` — can no longer dilute a real failure.
+2. **`-ObserveOnly` is an assertion, not a report.** Exactly one instance → `PASS` → exit 0. No
+   instance → `FAIL` → exit 1. More than one instance → `FAIL` → exit 1, with the count and the
+   PIDs in the evidence. The multi-instance case now has a single row, so the counter sees it.
+3. **Every invalid invocation exits 2.** The declarative `Mandatory`, `ValidateNotNullOrEmpty` and
+   `ValidateRange` attributes were removed from the public parameters and the contract is now
+   enforced in the script body, which parses and range-checks each value and reports every
+   problem at once (`INVALID PARAMETER: …`).
+
+**`ObserveOnly` never launches or terminates anything, and `-PreflightOnly` never launches
+anything.** Both are asserted by the suite, not merely asserted in prose.
+
+Further hardening applied in the same pass:
+
+| Area | Change |
+|---|---|
+| Report creation | A report that cannot be created is **exit 2** with a clear message, instead of an unhandled terminating error (which PowerShell maps to exit 1). The report is also **validated as written and non-empty** on every exit path. |
+| Executable start | A failure to start the executable is now **exit 2**, not an unhandled error. |
+| Operator exit | The sweep now **waits** for the operator to perform the explicit tray Exit before the clean-shutdown assertion is evaluated. Previously `T9-08a` was evaluated against a state the operator had not yet reached. |
+| Abort cleanup | An aborted run stops **only** the instance the script itself started, so a stray instance is never left behind. A normal completion leaves the machine exactly as the operator left it. |
+| Folder snapshot | The walk is **bounded** (`-MaxFiles`), **skips reparse points** so it cannot loop or leave the requested root, and **excludes the report file itself** — writing the report into the Documents folder could previously produce a spurious `T9-05c` failure. |
+| Snapshot independence | The Documents and OmniRoute snapshots are now independent; an OmniRoute path can be supplied even when the Documents folder is absent. |
+| Runtime probe | The desktop-runtime probe **falls back to the shared framework directory**, so a runtime-only installation (no SDK, no `dotnet` host on `PATH`) is still detected. |
+| Machine-readable output | The report now carries a stable, unwrapped block: `RESULT\|<id>\|<method>\|<status>\|<evidence>`. It is what the test suite asserts against, and it makes the report machine-checkable by any later tooling. |
+
+### 13.3 Parser validation — with a real PowerShell parser
+
+**The parser used is `System.Management.Automation.Language.Parser`, the one inside PowerShell
+itself.** No text-level approximation, no bracket counting, no regex heuristic.
+
+The authoring environment has no PowerShell and the release-asset hosts are unreachable
+(`objects.githubusercontent.com` and the S3 release bucket both fail the TLS handshake). The
+authoritative parse therefore runs on the **Windows CI runner**, which ships PowerShell 7.
+
+A dedicated CI step parses **both** scripts and fails the build on any parse error:
+
+```yaml
+- name: Parse the T9 APEX verification script with the real PowerShell parser
+  shell: pwsh
+  run: |
+    $files = @('.\scriptserify-apex-t9.ps1', '.\scripts	est-verify-apex-t9.ps1')
+    ...
+    [void][System.Management.Automation.Language.Parser]::ParseFile($resolved, [ref]$tokens, [ref]$errors)
+```
+
+**Result on the final commit (`58c9550`, run `47600888156`): the parse step passed.** Both
+scripts parse with **0 errors**. The suite's own `T-01` and `T-02` repeat the same parse
+independently, so the file is validated twice by two different code paths.
+
+For fast local feedback during authoring, a `tree-sitter` PowerShell grammar was also used to
+parse the scripts locally. That is a genuine parse, but it is **not** the PowerShell parser and
+is **not** what the report relies on — the PowerShell parser on CI is.
+
+### 13.4 Test evidence
+
+`scripts/test-verify-apex-t9.ps1` (542 lines) runs the script under test as a **child process**
+and asserts its **real exit code** and the contents of the report it produced. It never launches
+the real AERON executable and never touches a real application state directory: a renamed copy
+of the system `ping` utility stands in for an instance, under a unique process name
+(`AeronT9Test`), and is always stopped again.
+
+**Result on the final commit: 20 tests run, 20 passed, 0 failed** (CI run `47600888156`,
+step *Verify the T9 APEX verification script exit-code contract and safety invariants*).
+
+| ID | Test | Result |
+|---|---|---|
+| T-01 | The script under test parses with the **real** PowerShell parser | ✅ 0 parse errors |
+| T-02 | This test suite parses with the **real** PowerShell parser | ✅ 0 parse errors |
+| T-03 | ObserveOnly with **no** running process reports `FAIL` and exits **1** | ✅ |
+| T-04 | ObserveOnly with **exactly one** running process reports `PASS` and exits **0** | ✅ |
+| T-05 | ObserveOnly **neither launches nor terminates** an instance | ✅ count before = count after |
+| T-06 | ObserveOnly with **multiple** running instances reports `FAIL` and exits **1** | ✅ `found 2 … NOT a successful single-instance observation` |
+| T-07 | Preflight **success** reports `PASS` and exits **0** | ✅ |
+| T-08 | **PreflightOnly never launches** an instance | ✅ count before = count after |
+| T-09 | Preflight **failure** reports `BLOCKED` and exits **2** | ✅ |
+| T-10 | A **missing executable** reports `BLOCKED` and exits **2** | ✅ |
+| T-11 | A **missing runtime** reports `BLOCKED` and exits **2** | ✅ |
+| T-12 | An output path that is a **directory** exits **2** with a clear message | ✅ |
+| T-13 | An output directory that **cannot be created** exits **2** with a clear message | ✅ |
+| T-14 | The **only file created** is the configured report | ✅ exactly 1 file, named `report.txt` |
+| T-15 | The script contains **no operation that could modify the machine** | ✅ all 11 prohibited-operation classes absent |
+| T-16 | The **only process** the script starts is the executable under test | ✅ 2 `Start-Process` calls, both on `$ExecutablePath` |
+| T-17 | `New-Item` is used **only** to create the report directory | ✅ 1 occurrence, `-ItemType Directory` |
+| T-18 | The exit-code contract is **documented in the script header** | ✅ |
+| T-19 | An **out-of-range parameter** exits **2**, not 1 | ✅ |
+| T-20 | A **missing required parameter** exits **2**, not 1 | ✅ |
+
+T-15 asserts, against the script's own source, the absence of: registry writes
+(`Set-ItemProperty`, `New-ItemProperty`, …), destructive filesystem operations
+(`Remove-Item`, `Move-Item`, `Rename-Item`, `Copy-Item`), arbitrary file writes
+(`Set-Content`, `Add-Content`, `Out-File`, `Export-Csv`, `Export-Clixml`), firewall changes,
+Defender changes, software installation, network access, dynamic code execution, credential
+access, service control, and **any** `Stop-Process` used with `-Name` — the script can only ever
+stop an instance by explicit PID.
+
+**D2 and D3 (§13.1) were found by this suite, not by inspection.** T-09 initially failed because
+it used a build number outside the parameter's valid range and was therefore testing the
+invalid-parameter path rather than the unmet-prerequisite path it was written for. Fixing the
+test exposed D2. Fixing D2 exposed D3, which made every invocation exit 2. Both are fixed, and
+the suite now covers both classes explicitly (T-09 and T-19/T-20).
+
+### 13.5 Remaining limitations
+
+These are stated plainly; none of them is hidden by a passing test.
+
+| # | Limitation | Effect |
+|---|---|---|
+| L-1 | **The full sweep has never been executed.** CI exercises `PreflightOnly`, `ObserveOnly` and the error paths; it does not launch the real AERON executable, because the sweep needs a human for the explicit tray Exit. | `T9-03a` … `T9-12c` are still unverified against a running instance. **T9 remains a release blocker.** |
+| L-2 | The **manual** rows (13) are unverified by definition. | They require a human on APEX. |
+| L-3 | The `T9-09a` / `T9-10a` / `T9-11a` resource figures come from `scripts/measure-apex-m1.ps1`, which is a separate helper with its own self-test. | The M1 helper's counter logic is CI-verified; the **measured values** are not. |
+| L-4 | The suite's stand-in instance is a renamed `ping` utility, not the real application. It proves the **instance-count contract**, not the application behaviour. | The application behaviour is what T9 is for. |
+| L-5 | The suite's runtime scenario is **environment-derived**: it uses the default desktop-runtime requirement when that runtime is installed, and an equivalent override when it is not. | The **default** requirement is exercised on a machine that has it; the *unmet* path is exercised deliberately by T-11. |
+| L-6 | The script was **not** executed on APEX, and no APEX operation was attempted during Mission 06. | The Owner runs it. |
+| L-7 | The parser check proves the file is **syntactically valid PowerShell**. It does not prove the behaviour is correct on APEX. | T-1 … T-20 and the T9 checklist together. |
+| L-8 | The CI log archive host (`productionresultssa14.blob.core.windows.net`) is unreachable from the authoring environment. | The suite result is therefore also emitted as a **check annotation**, which is readable from the API and the pull-request view. The full log remains available to the Owner in the GitHub UI. |
+
+### 13.6 Effect on the R0 verdict
+
+**None of the sixteen criteria changes status.** T9 has still not been performed on the physical
+APEX machine, so **R0-11 stays BLOCKED** and **R0 remains open**. What changed is the quality of
+the evidence behind the remaining blocker:
+
+* The T9 procedure now rests on a script that is **parsed by the real PowerShell parser**,
+  covered by a **20-scenario automated suite that passes on a Windows runner**, and whose
+  exit-code contract is **unambiguous**.
+* Blocker **B20** in §10 is **closed**: the script no longer rests on a structural approximation.
+* The Owner can now run the checklist with a trustworthy tool and a documented pass/fail
+  interpretation, and the report it writes is machine-readable.
+
+The four gates that remain are unchanged: **B1** privacy, **B2/B3** governance, **B5** PR
+hygiene, **B4** the physical T9 run itself.
 
 ---
 
