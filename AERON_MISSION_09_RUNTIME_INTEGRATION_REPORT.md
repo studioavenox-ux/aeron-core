@@ -127,21 +127,35 @@ Existing `DesktopTests` exit and close assertions are unchanged and must still p
   with `-warnaserror`, all five test assemblies, the architecture tests, the XAML and C# structure checks, and
   the win-x64 publish.
 
-**CI results:** see §9 (filled in only from the actual CI run).
+**CI results:** see §9.
 
 ## 9. Actual Windows CI run
 
-_To be filled from the workflow run for the pushed commit. Not claimed until observed._
+- Workflow: `AERON Windows CI` (`ci-windows.yml`), job `Build, Test & Publish (Windows x64 · .NET 10 LTS)`.
+- Verified green run for code commit **`421cbf98a9282f10cdd9fc16633d82db2837dd88`**: run **`47676883471`**,
+  conclusion `success`. Previous failing run `47666300113` was on `7fc1dee`.
+- Steps verified `success`: SDK verification; repository hygiene scan; XAML design-system validation;
+  C# structure check; APEX helper self-test; PowerShell parse; T9 script contract tests; restore;
+  **Build solution (Release, warnings as errors)**; **Execute automated test suites (all five test
+  assemblies, Part A CI gate)**; test summary; win-x64 publish; published-executable verification;
+  Mission 08 screen-render and layout-audit steps.
+- **Exact test counts: not retrieved.** The job log and test-result artifact live on a storage host that
+  is blocked from this sandbox. The gate passed, which `dotnet test` only does when all tests pass. The
+  pass count should be read from the run's job summary.
+- The win-x64 executable (`aeron-desktop-win-x64`) was produced by the pipeline from this green build. It is
+  a CI artifact only. No physical Windows or APEX verification was done.
 
 ## 10. Not verified / remaining physical Windows verification
 
-- **Not verified:** the build and tests in this exact commit until §9 is filled from a green CI run.
+- **Verified by CI only:** Release build with warnings-as-errors and the test gate on `421cbf9`
+  (§9). Exact test counts were not retrieved.
 - **Not verified:** actual process termination. No integration test proves the process exits; the tests are
   unit tests with a lifecycle double. The mission's "process exits after clean shutdown" requirement remains open.
 - **Not verified:** tray icon removal on real Windows, the real window close behaviour, and the 15-second
   timeout under real lifecycle hooks.
 - **Not verified:** APEX hardware behaviour and any physical installation.
-- **Not produced:** a new production artifact. Per the task, no artifact is published while CI is not green.
+- **Artifact:** the pipeline's win-x64 build artifact exists because this CI run was green. It was not
+  published manually and has not been installed or run on APEX.
 
 ## 11. Blocked and out of scope
 
