@@ -25,10 +25,19 @@ internal static class WpfTestHost
     /// The pack URI of the single AERON design-system dictionary that the whole shell
     /// loads. The application dictionary is the only entry point, exactly as it is in
     /// production.
+    /// <para>
+    /// The URI is built lazily rather than in a field initializer. WPF registers the
+    /// <c>pack</c> URI scheme when the application type is first used, so the URI is
+    /// only parseable once an <see cref="Application"/> exists in the process.
+    /// </para>
     /// </summary>
-    public static readonly Uri ThemeUri = new(
-        "pack://application:,,,/Aeron.Desktop;component/Themes/FoundationDark.xaml",
-        UriKind.Absolute);
+    public static Uri ThemeUri => LazyThemeUri.Value;
+
+    private static readonly Lazy<Uri> LazyThemeUri = new(
+        static () => new Uri(
+            "pack://application:,,,/Aeron.Desktop;component/Themes/FoundationDark.xaml",
+            UriKind.Absolute),
+        LazyThreadSafetyMode.ExecutionAndPublication);
 
     /// <summary>
     /// Creates the shared WPF application with the AERON design system loaded, or
@@ -48,7 +57,11 @@ internal static class WpfTestHost
                 if (_application is null)
                 {
                     var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+
+                    // The theme URI is resolved after the application exists so the
+                    // pack scheme is already registered.
                     application.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = ThemeUri });
+
                     _application = application;
                 }
 
