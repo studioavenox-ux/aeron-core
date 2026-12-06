@@ -1,0 +1,109 @@
+<UserControl x:Class="Aeron.Desktop.Views.ActivityAuditView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Aeron.Desktop.Controls"
+             xmlns:vm="clr-namespace:Aeron.Desktop.ViewModels"
+             Background="Transparent"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True"
+             TextOptions.TextFormattingMode="Display">
+
+    <ScrollViewer Style="{StaticResource AeronScrollViewerStyle}"
+                  Padding="24,20,20,24"
+                  Focusable="False">
+        <StackPanel>
+
+            <TextBlock Text="{Binding IntegrityText}" Style="{StaticResource AeronDisplayTitleStyle}" />
+            <TextBlock Text="{Binding IntegrityDetailText}" Style="{StaticResource AeronBodyStyle}" Margin="0,8,0,0" />
+
+            <!-- Live tiles -->
+            <UniformGrid Columns="4" Margin="0,20,0,0">
+                <controls:AeronStatTile Label="CHAIN INTEGRITY"
+                                        Value="{Binding IntegrityText}"
+                                        Detail="Verified against the checkpoint"
+                                        Tone="{Binding IntegrityTone}"
+                                        Margin="0,0,10,0" />
+                <controls:AeronStatTile Label="LAST SEQUENCE"
+                                        Value="{Binding LastSequenceText}"
+                                        Detail="Anchored record count"
+                                        Tone="Primary"
+                                        Margin="0,0,10,0" />
+                <controls:AeronStatTile Label="RECORDS SHOWN"
+                                        Value="{Binding RecordCountText}"
+                                        Detail="After the current filter"
+                                        Tone="Neutral"
+                                        Margin="0,0,10,0" />
+                <controls:AeronStatTile Label="CHECKPOINT ANCHOR"
+                                        Value="{Binding CheckpointText}"
+                                        Detail="Rollback resistance is not claimed"
+                                        Tone="{Binding CheckpointTone}" />
+            </UniformGrid>
+
+            <!-- Filter -->
+            <Border Style="{StaticResource AeronCardBorderStyle}" Margin="0,20,0,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <TextBox Grid.Column="0"
+                             Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}"
+                             Style="{StaticResource AeronTextBoxStyle}"
+                             ToolTip="Filter by audit kind or detail code"
+                             AutomationProperties.Name="Filter audit records" />
+
+                    <TextBlock Grid.Column="1"
+                               Text="Filter by kind or detail code"
+                               Style="{StaticResource AeronCaptionStyle}"
+                               VerticalAlignment="Center"
+                               Margin="12,0,0,0" />
+                </Grid>
+            </Border>
+
+            <!-- Records -->
+            <Border Style="{StaticResource AeronCardBorderStyle}" Margin="0,20,0,0">
+                <StackPanel>
+                    <TextBlock Text="AUDIT RECORDS" Style="{StaticResource AeronCardHeadingStyle}" />
+
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="70" />
+                            <ColumnDefinition Width="185" />
+                            <ColumnDefinition Width="220" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="120" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Grid.Column="0" Text="SEQ" Style="{StaticResource AeronLabelStyle}" />
+                        <TextBlock Grid.Column="1" Text="RECORDED (UTC)" Style="{StaticResource AeronLabelStyle}" />
+                        <TextBlock Grid.Column="2" Text="KIND" Style="{StaticResource AeronLabelStyle}" />
+                        <TextBlock Grid.Column="3" Text="DETAIL" Style="{StaticResource AeronLabelStyle}" />
+                        <TextBlock Grid.Column="4" Text="CORRELATION" Style="{StaticResource AeronLabelStyle}" />
+                    </Grid>
+
+                    <ItemsControl ItemsSource="{Binding Entries}"
+                                  ItemTemplate="{StaticResource AeronAuditRowTemplate}"
+                                  Focusable="False" />
+
+                    <controls:AeronEmptyState Title="No matching audit records"
+                                              Message="{Binding EmptyMessage}"
+                                              Tone="Neutral" />
+                </StackPanel>
+            </Border>
+
+            <!-- Redaction contract -->
+            <Border Style="{StaticResource AeronCardBorderStyle}" Margin="0,20,0,0">
+                <StackPanel>
+                    <TextBlock Text="WHAT THE LEDGER STORES" Style="{StaticResource AeronCardHeadingStyle}" />
+                    <TextBlock Text="Fixed audit kinds, machine-readable detail codes, opaque correlation prefixes, sequence numbers, and timestamps. Free text, identity evidence, operation payloads, and credentials can never enter the ledger, so nothing you see here can expose them."
+                               Style="{StaticResource AeronBodyStyle}" />
+                    <TextBlock Text="The checkpoint is a file anchor protected by the same current-user ACL as the ledger. AERON reports it as weak and does not claim rollback resistance until an independently protected mechanism is approved."
+                               Style="{StaticResource AeronCaptionStyle}"
+                               Margin="0,10,0,0" />
+                </StackPanel>
+            </Border>
+
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

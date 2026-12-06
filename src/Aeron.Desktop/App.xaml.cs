@@ -22,6 +22,7 @@ public partial class App : Application
     private Win32SystemTrayService? _trayService;
     private MainWindowViewModel? _mainViewModel;
     private SecurityViewModel? _securityViewModel;
+    private ShellViewModel? _shellViewModel;
     private MainWindow? _mainWindow;
     private int _teardownStarted;
 
@@ -83,7 +84,24 @@ public partial class App : Application
             _mainWindow = new MainWindow(_mainViewModel);
             MainWindow = _mainWindow;
 
+            // The Mission 07 shell wraps the foundation view model rather than replacing
+            // it, so every existing Foundation behaviour (close-to-tray, minimise to
+            // tray, explicit exit, the health refresh path) keeps working unchanged.
+            _shellViewModel = new ShellViewModel(
+                _mainViewModel,
+                securityViewModel,
+                _host.SecurityKernel,
+                _host.Lifecycle,
+                _host.HealthService,
+                _host.Paths,
+                () => _host.MemoryStatus,
+                _host.Logger,
+                _mainWindow,
+                DispatchToUi);
+            _mainWindow.AttachShell(_shellViewModel);
+
             await _mainViewModel.InitializeAsync().ConfigureAwait(true);
+            await _shellViewModel.RefreshAllAsync().ConfigureAwait(true);
 
             if (_host.Lifecycle.CurrentConfig.Window.StartMinimizedToTray)
             {
@@ -181,6 +199,9 @@ public partial class App : Application
             _mainViewModel.Dispose();
             _mainViewModel = null;
         }
+
+        _shellViewModel?.Dispose();
+        _shellViewModel = null;
 
         _securityViewModel?.Dispose();
         _securityViewModel = null;

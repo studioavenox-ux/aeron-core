@@ -456,27 +456,14 @@ public sealed class MainWindowViewModelAndTrayStateTests
     /// so the thread remains STA for the lifetime of the WPF objects. This exercises
     /// the actual WPF window close-event path rather than the ViewModel in isolation.
     /// </summary>
-    private static async Task RunOnStaThreadAsync(Action action)
+    private static Task RunOnStaThreadAsync(Action action)
     {
-        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                action();
-                tcs.TrySetResult();
-            }
-            catch (Exception ex)
-            {
-                tcs.TrySetException(ex);
-            }
-        })
-        {
-            IsBackground = true
-        };
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        await tcs.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        // The desktop suite shares one STA thread and one WPF application through
+        // WpfTestHost, because WPF allows only a single Application per AppDomain and
+        // every WPF object is thread affine. The action therefore runs on the shared
+        // dispatcher instead of a private thread.
+        WpfTestHost.Run(action);
+        return Task.CompletedTask;
     }
 
     [Fact]
@@ -503,13 +490,9 @@ public sealed class MainWindowViewModelAndTrayStateTests
 
                 Assert.True(vm.CloseToTray);
 
-                // Build a real Application so MainWindow.InitializeComponent() can resolve
-                // the StaticResource brushes/styles from FoundationDark.xaml.
-                var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-                var themeUri = new Uri(
-                    "pack://application:,,,/Aeron.Desktop;component/Themes/FoundationDark.xaml",
-                    UriKind.Absolute);
-                app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = themeUri });
+                // Build the real AERON application so MainWindow.InitializeComponent() can
+                // resolve the StaticResource brushes and styles from the design system.
+                WpfTestHost.EnsureApplication();
 
                 var window = new MainWindow(vm);
                 bool windowClosed = false;
@@ -524,8 +507,6 @@ public sealed class MainWindowViewModelAndTrayStateTests
                 Assert.Equal(AppLifecycleState.Running, host.Lifecycle.CurrentState);
                 Assert.True(tray.IsIconRegistered);
                 Assert.Equal(0, tray.DisposeCallCount);
-
-                app.Shutdown();
             }
             finally
             {

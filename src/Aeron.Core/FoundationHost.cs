@@ -130,6 +130,50 @@ public sealed class AeronFoundationHost : IAsyncDisposable
     /// </summary>
     public MemoryService Memory { get; }
 
+    /// <summary>
+    /// Live memory status projected onto the contracts assembly so the WPF shell can show
+    /// the real memory state without referencing the infrastructure assembly. The projection
+    /// is computed on demand: it never caches a stale value and never claims persistent
+    /// storage that the service does not have.
+    /// </summary>
+    public MemoryRuntimeStatus MemoryStatus => DescribeMemory(Memory);
+
+    /// <summary>
+    /// Projects the live memory service onto <see cref="MemoryRuntimeStatus"/>.
+    /// </summary>
+    private static MemoryRuntimeStatus DescribeMemory(MemoryService memory)
+    {
+        var options = memory.Options;
+        var state = memory.State;
+
+        var mode = options.Mode.ToString();
+        var stateText = state.ToString();
+
+        var detail = state switch
+        {
+            MemoryServiceState.Disabled =>
+                "Memory is disabled by configuration (fail-closed default). No document is ingested, stored, or retrieved.",
+            MemoryServiceState.Running when options.Mode == MemoryStorageMode.EphemeralInMemory =>
+                "Memory is running in ephemeral in-process mode. Nothing is written to disk and nothing survives a restart.",
+            MemoryServiceState.Running =>
+                "Memory is running. No durable storage mode is approved, so nothing is persisted.",
+            MemoryServiceState.Faulted =>
+                "Memory faulted during startup and is unavailable. Every memory operation fails closed.",
+            MemoryServiceState.Stopped =>
+                "Memory has stopped.",
+            _ =>
+                "Memory has not started yet."
+        };
+
+        return new MemoryRuntimeStatus(
+            mode,
+            stateText,
+            detail,
+            // AERON ships no file-backed memory mode: persistent production memory is
+            // blocked by the unresolved data-protection decision and must stay disabled.
+            IsPersistentStorageEnabled: false);
+    }
+
     public static AeronFoundationHost Create(IAppPaths? customPaths = null, IClock? customClock = null)
     {
         var paths = customPaths ?? AppPaths.CreateDefault();

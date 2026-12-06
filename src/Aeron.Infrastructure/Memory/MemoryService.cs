@@ -48,6 +48,9 @@ public sealed class MemoryService : IAsyncDisposable
 
     public MemoryServiceState State => _state;
 
+    /// <summary>The validated options this service was constructed with.</summary>
+    public MemoryOptions Options => _options;
+
     /// <summary>
     /// Validates options and opens the store. Idempotent once Running or Disabled.
     /// Never throws for configuration or storage failures.

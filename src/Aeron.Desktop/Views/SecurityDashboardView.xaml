@@ -1,0 +1,229 @@
+<UserControl x:Class="Aeron.Desktop.Views.SecurityDashboardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Aeron.Desktop.Controls"
+             xmlns:contracts="clr-namespace:Aeron.Contracts;assembly=Aeron.Contracts"
+             xmlns:vm="clr-namespace:Aeron.Desktop.ViewModels"
+             Background="Transparent"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True"
+             TextOptions.TextFormattingMode="Display">
+
+    <ScrollViewer Style="{StaticResource AeronScrollViewerStyle}"
+                  Padding="24,20,20,24"
+                  Focusable="False">
+        <StackPanel>
+
+            <TextBlock Text="{Binding KernelStatusText}" Style="{StaticResource AeronDisplayTitleStyle}" />
+            <TextBlock Text="{Binding KernelDiagnostic}" Style="{StaticResource AeronBodyStyle}" Margin="0,8,0,0" />
+
+            <!-- Live tiles -->
+            <UniformGrid Columns="4" Margin="0,20,0,0">
+                <controls:AeronStatTile Label="KERNEL"
+                                        Value="{Binding KernelStatusText}"
+                                        Detail="Startup verification"
+                                        Tone="{Binding KernelTone}"
+                                        Margin="0,0,10,0" />
+                <controls:AeronStatTile Label="OWNER"
+                                        Value="{Binding Security.OwnerStatusText}"
+                                        Detail="Owner authority"
+                                        Tone="Warning"
+                                        Margin="0,0,10,0" />
+                <controls:AeronStatTile Label="AUDIT"
+                                        Value="{Binding Security.AuditStatusText}"
+                                        Detail="Hash-chained ledger"
+                                        Tone="Primary"
+                                        Margin="0,0,10,0" />
+                <controls:AeronStatTile Label="EMERGENCY STOP"
+                                        Value="{Binding Security.EmergencyStopText}"
+                                        Detail="{Binding PreemptionText}"
+                                        Tone="{Binding PreemptionTone}" />
+            </UniformGrid>
+
+            <Grid Margin="0,20,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Left column: owner, emergency stop, vault, approvals -->
+                <StackPanel Grid.Column="0" Margin="0,0,10,0">
+
+                    <!-- Owner control plane -->
+                    <Border Style="{StaticResource AeronCardBorderStyle}">
+                        <StackPanel>
+                            <TextBlock Text="OWNER CONTROL PLANE" Style="{StaticResource AeronCardHeadingStyle}" />
+
+                            <TextBlock Text="{Binding Security.OwnerStatusText}"
+                                       Style="{StaticResource AeronValueStyle}"
+                                       FontSize="14" />
+                            <TextBlock Text="{Binding Security.OwnerStatusDetail}"
+                                       Style="{StaticResource AeronBodyStyle}"
+                                       Margin="0,8,0,0" />
+
+                            <Grid Margin="0,14,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Text="{Binding Security.PolicyVersionText}"
+                                           Style="{StaticResource AeronCaptionStyle}"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,12,0" />
+                                <Button Grid.Column="1"
+                                        Content="Unlock Owner surface"
+                                        Command="{Binding Security.UnlockOwnerSurfaceCommand}"
+                                        Style="{StaticResource AeronSecondaryButtonStyle}"
+                                        ToolTip="Requires an approved MFA factor and enrollment policy, which is not registered"
+                                        AutomationProperties.Name="Unlock Owner control plane" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Emergency stop -->
+                    <Border Style="{StaticResource AeronCardBorderStyle}" Margin="0,20,0,0">
+                        <StackPanel>
+                            <TextBlock Text="EMERGENCY STOP" Style="{StaticResource AeronCardHeadingStyle}" />
+
+                            <TextBlock Text="{Binding Security.EmergencyStopText}"
+                                       Style="{StaticResource AeronValueStyle}"
+                                       FontSize="14" />
+                            <TextBlock Text="Emergency stop is raised through the kernel's own preemption path. It requires a live, authenticated Owner session; without one the kernel refuses to latch it, and the refusal is shown below."
+                                       Style="{StaticResource AeronCaptionStyle}"
+                                       Margin="0,8,0,0" />
+
+                            <Border Background="{StaticResource AeronSurfaceCanvasBrush}"
+                                    BorderBrush="{StaticResource AeronOutlineVariantBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="{StaticResource AeronRadiusSm}"
+                                    Padding="10,8"
+                                    Margin="0,12,0,0">
+                                <TextBlock Text="{Binding Security.ActionStatusText}"
+                                           Style="{StaticResource AeronCaptionStyle}"
+                                           Foreground="{StaticResource AeronTextSecondaryBrush}" />
+                            </Border>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                                <Button Content="Emergency _Stop"
+                                        Command="{Binding Security.RequestEmergencyStopCommand}"
+                                        Style="{StaticResource AeronExitButtonStyle}"
+                                        Margin="0,0,8,0"
+                                        AutomationProperties.Name="Emergency stop" />
+                                <Button Content="Refresh _Security"
+                                        Command="{Binding Security.RefreshCommand}"
+                                        Style="{StaticResource AeronSecondaryButtonStyle}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Vault and approvals -->
+                    <Grid Margin="0,20,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" Style="{StaticResource AeronCardBorderStyle}" Margin="0,0,10,0">
+                            <StackPanel>
+                                <TextBlock Text="CREDENTIAL VAULT" Style="{StaticResource AeronCardHeadingStyle}" />
+                                <TextBlock Text="{Binding Security.VaultStatusText}"
+                                           Style="{StaticResource AeronValueStyle}"
+                                           FontSize="13" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="1" Style="{StaticResource AeronCardBorderStyle}">
+                            <StackPanel>
+                                <TextBlock Text="APPROVALS" Style="{StaticResource AeronCardHeadingStyle}" />
+                                <TextBlock Text="{Binding Security.ApprovalStatusText}"
+                                           Style="{StaticResource AeronValueStyle}"
+                                           FontSize="13" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Sessions and agents -->
+                    <Border Style="{StaticResource AeronCardBorderStyle}" Margin="0,20,0,0">
+                        <StackPanel>
+                            <TextBlock Text="SESSIONS AND AGENTS" Style="{StaticResource AeronCardHeadingStyle}" />
+                            <TextBlock Text="{Binding Security.SessionSummary}" Style="{StaticResource AeronValueStyle}" FontSize="13" />
+                            <TextBlock Text="{Binding Security.AgentSummary}" Style="{StaticResource AeronValueStyle}" FontSize="13" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- Right column: boundaries and the preserved redacted audit preview -->
+                <StackPanel Grid.Column="1" Width="380">
+
+                    <Border Style="{StaticResource AeronCardBorderStyle}">
+                        <StackPanel>
+                            <TextBlock Text="BOUNDARIES" Style="{StaticResource AeronCardHeadingStyle}" />
+                            <ItemsControl ItemsSource="{Binding Boundaries}"
+                                          ItemTemplate="{StaticResource AeronCapabilityRowTemplate}"
+                                          Focusable="False" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- The redacted audit visibility that the Foundation shell exposed
+                         in its security tab is preserved here, read-only. -->
+                    <Border Style="{StaticResource AeronCardBorderStyle}" Margin="0,20,0,0">
+                        <StackPanel>
+                            <TextBlock Text="REDACTED AUDIT VISIBILITY (READ-ONLY)" Style="{StaticResource AeronCardHeadingStyle}" />
+
+                            <ItemsControl ItemsSource="{Binding Security.AuditEntries}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type contracts:SecurityAuditEntryView}">
+                                        <Border Style="{StaticResource AeronDataRowStyle}" Padding="0,7">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="46" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0"
+                                                           Text="{Binding Sequence}"
+                                                           Style="{StaticResource AeronMonoStyle}"
+                                                           FontSize="11" />
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding Kind}"
+                                                           Style="{StaticResource AeronValueStyle}"
+                                                           FontSize="11.5"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="2"
+                                                           Text="{Binding DetailCode}"
+                                                           Style="{StaticResource AeronMonoStyle}"
+                                                           FontSize="11"
+                                                           Margin="10,0,0,0" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <controls:AeronEmptyState Title="No audit records visible"
+                                                      Message="The ledger has no record for this session yet, or the kernel is unavailable."
+                                                      Tone="Neutral">
+                                <controls:AeronEmptyState.Style>
+                                    <Style TargetType="controls:AeronEmptyState">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Security.AuditEntries.Count}" Value="0">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </controls:AeronEmptyState.Style>
+                            </controls:AeronEmptyState>
+
+                            <TextBlock Text="Only fixed audit kinds, machine detail codes, and opaque correlation prefixes are stored and displayed. Free text, identity evidence, payloads, and credentials can never enter the ledger."
+                                       Style="{StaticResource AeronCaptionStyle}"
+                                       Margin="0,10,0,0" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -5,18 +5,31 @@ using Aeron.Desktop.ViewModels;
 
 namespace Aeron.Desktop;
 
-public partial class MainWindow : Window
+public partial class MainWindow : Window, IShellWindowController
 {
     private readonly MainWindowViewModel _viewModel;
 
     public MainWindow(MainWindowViewModel viewModel)
+        : this(viewModel, shell: null)
+    {
+    }
+
+    /// <summary>
+    /// Creates the main window for the AERON shell.
+    /// </summary>
+    /// <param name="viewModel">The foundation view model that owns the lifecycle, tray, and exit behaviour.</param>
+    /// <param name="shell">
+    /// The Mission 07 shell view model. When null the window keeps the legacy foundation
+    /// data context, which is the path the foundation regression tests use.
+    /// </param>
+    public MainWindow(MainWindowViewModel viewModel, ShellViewModel? shell)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
         _viewModel = viewModel;
 
         InitializeComponent();
 
-        DataContext = _viewModel;
+        DataContext = shell ?? (object)viewModel;
         Icon = BrandIconFactory.CreateWindowIcon();
 
         _viewModel.HideToTrayRequested += OnHideToTrayRequested;
@@ -81,6 +94,34 @@ public partial class MainWindow : Window
         ShowInTaskbar = false;
         Hide();
     }
+
+    /// <inheritdoc />
+    public bool IsMaximized => WindowState == WindowState.Maximized;
+
+    /// <summary>
+    /// Attaches the Mission 07 shell as the window's data context. The composition root
+    /// calls this after the window exists, because the shell needs the window to provide
+    /// the native window controls.
+    /// </summary>
+    public void AttachShell(ShellViewModel shell)
+    {
+        ArgumentNullException.ThrowIfNull(shell);
+        DataContext = shell;
+    }
+
+    /// <inheritdoc />
+    public void MinimizeToTray() => HideToSystemTray();
+
+    /// <inheritdoc />
+    public void ToggleMaximize()
+    {
+        WindowState = WindowState == WindowState.Maximized
+            ? WindowState.Normal
+            : WindowState.Maximized;
+    }
+
+    /// <inheritdoc />
+    public void RequestClose() => Close();
 
     private void OnHideToTrayRequested(object? sender, EventArgs e) => HideToSystemTray();
 
