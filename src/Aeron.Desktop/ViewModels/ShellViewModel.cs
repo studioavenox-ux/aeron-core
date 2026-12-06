@@ -271,11 +271,17 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
     public void NavigateTo(AeronScreenKey key) => _ = NavigateToAsync(key);
 
     /// <summary>
-    /// Navigates to a screen and awaits the refresh of that screen against live state.
-    /// The screen identity and the contextual panel update synchronously so the shell
-    /// never shows a stale panel while the screen is still loading.
+    /// Selects a screen and updates the shell chrome synchronously. The screen
+    /// identity, the navigation selection, and the contextual panel change before
+    /// the screen's own data is re-read, so the shell never shows a stale panel
+    /// while a screen is still loading.
+    /// <para>
+    /// This is the synchronous half of <see cref="NavigateToAsync"/>. It is the entry
+    /// point the visual-evidence harness uses, because it must be able to switch
+    /// screens on the UI thread without pumping a dispatcher.
+    /// </para>
     /// </summary>
-    public async Task NavigateToAsync(AeronScreenKey key)
+    public void SelectScreen(AeronScreenKey key)
     {
         if (!_screens.TryGetValue(key, out var screen))
         {
@@ -297,6 +303,16 @@ public sealed class ShellViewModel : ObservableObject, IDisposable
         }
 
         UpdateContextPanel();
+    }
+
+    /// <summary>
+    /// Navigates to a screen and awaits the refresh of that screen against live state.
+    /// The screen identity and the contextual panel update synchronously so the shell
+    /// never shows a stale panel while the screen is still loading.
+    /// </summary>
+    public async Task NavigateToAsync(AeronScreenKey key)
+    {
+        SelectScreen(key);
 
         await RefreshCurrentAsync().ConfigureAwait(true);
     }

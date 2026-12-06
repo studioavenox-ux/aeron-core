@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Windows;
-using System.Windows.Threading;
 
 namespace Aeron.Desktop.Tests;
 
@@ -16,10 +15,17 @@ namespace Aeron.Desktop.Tests;
 /// </summary>
 internal static class WpfTestHost
 {
+    /// <summary>
+    /// The longest a single UI-thread action may take before the host reports a
+    /// timeout. A wedged dispatcher must fail the test, not stall the pipeline.
+    /// </summary>
+    private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(60);
+
     private static readonly object Gate = new();
     private static BlockingCollection<Action>? _queue;
     private static Thread? _thread;
     private static Application? _application;
+    private static volatile bool _faulted;
 
     /// <summary>
     /// The pack URI of the single AERON design-system dictionary that the whole shell
@@ -45,6 +51,7 @@ internal static class WpfTestHost
     /// </summary>
     public static Application EnsureApplication()
     {
+        EnsureUsable();
         EnsureThread();
 
         var completion = new TaskCompletionSource<Application>(
@@ -77,8 +84,10 @@ internal static class WpfTestHost
     }
 
     /// <summary>Runs an action on the shared STA thread and waits for it to finish.</summary>
-    public static void Run(Action action)
+    public static void Run(Action action, TimeSpan? timeout = null)
     {
+        ArgumentNullException.ThrowIfNull(action);
+        EnsureUsable();
         EnsureThread();
 
         var completion = new TaskCompletionSource(
@@ -97,12 +106,25 @@ internal static class WpfTestHost
             }
         });
 
+        // A bounded wait turns a wedged UI thread into a test failure instead of a
+        // stalled CI run. Once the thread has failed it is never used again, so a
+        // single wedge cannot multiply into a long stall.
+        var effective = timeout ?? DefaultTimeout;
+
+        if (!completion.Task.Wait(effective))
+        {
+            _faulted = true;
+            throw new TimeoutException(
+                $"The shared WPF thread did not complete the action within {effective.TotalSeconds:0}s.");
+        }
+
         completion.Task.GetAwaiter().GetResult();
     }
 
     /// <summary>Runs a function on the shared STA thread and returns its result.</summary>
     public static T Run<T>(Func<T> function)
     {
+        EnsureUsable();
         EnsureThread();
 
         var completion = new TaskCompletionSource<T>(
@@ -123,89 +145,13 @@ internal static class WpfTestHost
         return completion.Task.GetAwaiter().GetResult();
     }
 
-    /// <summary>
-    /// Runs an asynchronous function on the shared STA thread and waits for it.
-    /// <para>
-    /// The dispatcher is pumped while the function is in flight so WPF continuations
-    /// that were posted to the UI thread are actually executed. Without the pump the
-    /// await inside the function would never resume and the test would hang.
-    /// </para>
-    /// </summary>
-    public static void RunAsync(Func<Task> function)
+    private static void EnsureUsable()
     {
-        ArgumentNullException.ThrowIfNull(function);
-        EnsureThread();
-
-        var completion = new TaskCompletionSource(
-            TaskCreationOptions.RunContinuationsAsynchronously);
-
-        Queue(() =>
+        if (_faulted)
         {
-            var context = SynchronizationContext.Current;
-            SynchronizationContext.SetSynchronizationContext(
-                new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
-
-            try
-            {
-                var task = function();
-
-                Pump(task);
-
-                if (task.IsFaulted)
-                {
-                    completion.TrySetException(task.Exception!.GetBaseException());
-                    return;
-                }
-
-                if (task.IsCanceled)
-                {
-                    completion.TrySetCanceled();
-                    return;
-                }
-
-                completion.TrySetResult();
-            }
-            catch (Exception ex)
-            {
-                completion.TrySetException(ex);
-            }
-            finally
-            {
-                SynchronizationContext.SetSynchronizationContext(context);
-            }
-        });
-
-        completion.Task.GetAwaiter().GetResult();
-    }
-
-    /// <summary>
-    /// Pumps the dispatcher until the task completes. Each frame runs for a short
-    /// interval so a queued continuation is processed without spinning the CPU.
-    /// </summary>
-    private static void Pump(Task task)
-    {
-        var dispatcher = Dispatcher.CurrentDispatcher;
-
-        while (!task.IsCompleted)
-        {
-            var frame = new DispatcherFrame();
-
-            var timer = new DispatcherTimer(
-                TimeSpan.FromMilliseconds(10),
-                DispatcherPriority.Background,
-                (_, _) => frame.Continue = false,
-                dispatcher);
-
-            timer.Start();
-
-            try
-            {
-                Dispatcher.PushFrame(frame);
-            }
-            finally
-            {
-                timer.Stop();
-            }
+            throw new InvalidOperationException(
+                "The shared WPF thread previously failed and can no longer be used. "
+                + "The remaining UI tests are skipped so the pipeline fails fast.");
         }
     }
 

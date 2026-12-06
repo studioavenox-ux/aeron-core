@@ -11,6 +11,7 @@ namespace Aeron.Desktop.Tests;
 /// matches the approved Stitch specification, and that no web technology, remote font,
 /// or Tailwind artefact has crept into the native application.
 /// </summary>
+[Collection(WpfCollection.Name)]
 public sealed class DesignSystemTests
 {
     private static readonly string RepositoryRoot = LocateRepositoryRoot();

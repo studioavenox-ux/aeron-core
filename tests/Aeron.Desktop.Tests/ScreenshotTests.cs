@@ -19,7 +19,14 @@ namespace Aeron.Desktop.Tests;
 /// The harness renders the actual <see cref="ShellView"/> with the actual view models
 /// backed by the actual services. Nothing is stubbed for the screenshot.
 /// </para>
+/// <para>
+/// The live state is read on the test thread and the rendering happens on the shared
+/// WPF thread. Screen selection is done on the WPF thread as well, so every binding
+/// update is raised on the thread that owns the visual tree and the render is
+/// deterministic.
+/// </para>
 /// </summary>
+[Collection(WpfCollection.Name)]
 public sealed class ScreenshotTests : IDisposable
 {
     private static readonly (int Width, int Height)[] ViewportSizes =
@@ -28,6 +35,13 @@ public sealed class ScreenshotTests : IDisposable
         (1440, 900),
         (1280, 800),
     ];
+
+    /// <summary>
+    /// The whole render batch shares one UI-thread action, so the batch cannot be
+    /// interleaved with another test's UI work and cannot wedge the pipeline for
+    /// longer than the single timeout allows.
+    /// </summary>
+    private static readonly TimeSpan RenderTimeout = TimeSpan.FromMinutes(8);
 
     private readonly string _root = Path.Combine(
         Path.GetTempPath(),
@@ -42,77 +56,80 @@ public sealed class ScreenshotTests : IDisposable
     }
 
     [Fact]
-    public void Screenshots_CaptureEveryScreenAtEveryRequiredViewportSize()
+    public async Task Screenshots_CaptureEveryScreenAtEveryRequiredViewportSize()
     {
         WpfTestHost.EnsureApplication();
 
-        WpfTestHost.RunAsync(async () =>
-        {
-            await using var host = AeronFoundationHost.Create(AppPaths.FromRoot(_root));
-            await host.Lifecycle.StartAsync();
+        await using var host = AeronFoundationHost.Create(AppPaths.FromRoot(_root));
+        await host.Lifecycle.StartAsync();
 
-            using var tray = new RecordingSystemTrayService();
-            tray.Initialize("AERON");
+        using var tray = new RecordingSystemTrayService();
+        tray.Initialize("AERON");
 
-            using var foundation = new MainWindowViewModel(
-                host.Lifecycle,
-                host.HealthService,
-                host.EventBus,
-                tray,
-                host.Logger);
+        using var foundation = new MainWindowViewModel(
+            host.Lifecycle,
+            host.HealthService,
+            host.EventBus,
+            tray,
+            host.Logger);
 
-            using var security = new SecurityViewModel(host.SecurityKernel, host.Logger);
+        using var security = new SecurityViewModel(host.SecurityKernel, host.Logger);
 
-            using var shell = new ShellViewModel(
-                foundation,
-                security,
-                host.SecurityKernel,
-                host.Lifecycle,
-                host.HealthService,
-                host.Paths,
-                () => host.MemoryStatus,
-                host.Logger);
+        using var shell = new ShellViewModel(
+            foundation,
+            security,
+            host.SecurityKernel,
+            host.Lifecycle,
+            host.HealthService,
+            host.Paths,
+            () => host.MemoryStatus,
+            host.Logger);
 
-            await shell.RefreshAllAsync();
+        await shell.RefreshAllAsync();
 
-            var captured = 0;
+        var captured = 0;
 
-            foreach (var screen in Enum.GetValues<AeronScreenKey>())
+        WpfTestHost.Run(
+            () =>
             {
-                await shell.NavigateToAsync(screen);
-                await shell.RefreshAllAsync();
-
-                foreach (var (width, height) in ViewportSizes)
+                foreach (var screen in Enum.GetValues<AeronScreenKey>())
                 {
+                    foreach (var (width, height) in ViewportSizes)
+                    {
+                        var path = Path.Combine(
+                            _outputDirectory,
+                            $"{screen.ToString().ToLowerInvariant()}-{width}x{height}.png");
+
+                        Render(shell, screen, width, height, 96, path);
+                        captured++;
+                    }
+                }
+
+                // Elevated DPI renders prove the layout survives scaling: the logical
+                // viewport shrinks while the pixel surface stays the same.
+                foreach (var (dpi, scale) in new[] { (144, 150), (192, 200) })
+                {
+                    var logicalWidth = 1600 / (dpi / 96d);
+                    var logicalHeight = 1000 / (dpi / 96d);
+
                     var path = Path.Combine(
                         _outputDirectory,
-                        $"{screen.ToString().ToLowerInvariant()}-{width}x{height}.png");
+                        $"assistantworkspace-1600x1000-dpi{scale}.png");
 
-                    Render(shell, screen, width, height, 96, path);
+                    Render(
+                        shell,
+                        AeronScreenKey.AssistantWorkspace,
+                        logicalWidth,
+                        logicalHeight,
+                        dpi,
+                        path);
+
                     captured++;
                 }
-            }
+            },
+            RenderTimeout);
 
-            // Elevated DPI renders prove the layout survives scaling: the logical
-            // viewport shrinks while the pixel surface stays the same.
-            foreach (var (dpi, scale) in new[] { (144, 150), (192, 200) })
-            {
-                var logicalWidth = 1600 / (dpi / 96d);
-                var logicalHeight = 1000 / (dpi / 96d);
-
-                await shell.NavigateToAsync(AeronScreenKey.AssistantWorkspace);
-                await shell.RefreshAllAsync();
-
-                var path = Path.Combine(
-                    _outputDirectory,
-                    $"assistantworkspace-1600x1000-dpi{scale}.png");
-
-                Render(shell, AeronScreenKey.AssistantWorkspace, logicalWidth, logicalHeight, dpi, path);
-                captured++;
-            }
-
-            Assert.Equal((Enum.GetValues<AeronScreenKey>().Length * ViewportSizes.Length) + 2, captured);
-        });
+        Assert.Equal((Enum.GetValues<AeronScreenKey>().Length * ViewportSizes.Length) + 2, captured);
     }
 
     private static void Render(
@@ -123,6 +140,10 @@ public sealed class ScreenshotTests : IDisposable
         double dpi,
         string path)
     {
+        // The screen is selected on the WPF thread so every binding update is raised
+        // on the thread that owns the visual tree.
+        shell.SelectScreen(screen);
+
         var view = new ShellView
         {
             DataContext = shell,
@@ -166,6 +187,9 @@ public sealed class ScreenshotTests : IDisposable
         Assert.True(
             distinct.Count > 2,
             $"The rendered frame for '{screen}' at {width}x{height} is blank.");
+
+        // Release the binding subscriptions before the next render replaces the view.
+        view.DataContext = null;
     }
 
     public void Dispose()

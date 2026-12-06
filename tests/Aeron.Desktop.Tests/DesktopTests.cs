@@ -159,6 +159,7 @@ public sealed class SingleInstanceManagerTests
     }
 }
 
+[Collection(WpfCollection.Name)]
 public sealed class MainWindowViewModelAndTrayStateTests
 {
     private sealed class FakeSystemTrayService : ISystemTrayService
