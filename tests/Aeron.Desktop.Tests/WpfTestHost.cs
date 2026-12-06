@@ -54,6 +54,14 @@ internal static class WpfTestHost
         EnsureUsable();
         EnsureThread();
 
+        // The host must be re-entrant: a test that already runs on the UI thread may
+        // ask for the application again. Queueing that request would deadlock the
+        // thread that has to service it.
+        if (IsOnHostThread)
+        {
+            return EnsureApplicationCore();
+        }
+
         var completion = new TaskCompletionSource<Application>(
             TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -61,18 +69,7 @@ internal static class WpfTestHost
         {
             try
             {
-                if (_application is null)
-                {
-                    var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-
-                    // The theme URI is resolved after the application exists so the
-                    // pack scheme is already registered.
-                    application.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = ThemeUri });
-
-                    _application = application;
-                }
-
-                completion.TrySetResult(_application);
+                completion.TrySetResult(EnsureApplicationCore());
             }
             catch (Exception ex)
             {
@@ -83,12 +80,39 @@ internal static class WpfTestHost
         return completion.Task.GetAwaiter().GetResult();
     }
 
+    /// <summary>
+    /// Creates the shared application and loads the AERON design system into it.
+    /// Must run on the UI thread.
+    /// </summary>
+    private static Application EnsureApplicationCore()
+    {
+        if (_application is null)
+        {
+            var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+
+            // The theme URI is resolved after the application exists so the pack
+            // scheme is already registered.
+            application.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = ThemeUri });
+
+            _application = application;
+        }
+
+        return _application;
+    }
+
     /// <summary>Runs an action on the shared STA thread and waits for it to finish.</summary>
     public static void Run(Action action, TimeSpan? timeout = null)
     {
         ArgumentNullException.ThrowIfNull(action);
         EnsureUsable();
         EnsureThread();
+
+        // Re-entrant call: the caller already owns the UI thread.
+        if (IsOnHostThread)
+        {
+            action();
+            return;
+        }
 
         var completion = new TaskCompletionSource(
             TaskCreationOptions.RunContinuationsAsynchronously);
@@ -127,6 +151,12 @@ internal static class WpfTestHost
         EnsureUsable();
         EnsureThread();
 
+        // Re-entrant call: the caller already owns the UI thread.
+        if (IsOnHostThread)
+        {
+            return function();
+        }
+
         var completion = new TaskCompletionSource<T>(
             TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -154,6 +184,9 @@ internal static class WpfTestHost
                 + "The remaining UI tests are skipped so the pipeline fails fast.");
         }
     }
+
+    /// <summary>True when the caller already runs on the shared UI thread.</summary>
+    private static bool IsOnHostThread => Thread.CurrentThread == _thread;
 
     private static void Queue(Action action)
     {
