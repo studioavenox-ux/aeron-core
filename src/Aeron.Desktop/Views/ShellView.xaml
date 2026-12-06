@@ -30,8 +30,18 @@
 
                 <!-- Brand -->
                 <StackPanel Grid.Row="0" Margin="20,20,20,18">
-                    <StackPanel Orientation="Horizontal">
-                        <Border Width="26" Height="26"
+                    <!-- The lockup is a grid rather than a horizontal stack, so the
+                         wordmark is given a real column instead of a slot that is
+                         narrower than the text it paints. -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0"
+                                Width="26"
+                                Height="26"
                                 CornerRadius="8"
                                 Background="{StaticResource AeronPrimaryBrush}"
                                 VerticalAlignment="Center">
@@ -43,14 +53,18 @@
                                        HorizontalAlignment="Center"
                                        VerticalAlignment="Center" />
                         </Border>
-                        <TextBlock Text="AERON"
+
+                        <TextBlock Grid.Column="1"
+                                   Text="AERON"
                                    Margin="10,0,0,0"
                                    Foreground="{StaticResource AeronTextPrimaryBrush}"
                                    FontFamily="{StaticResource AeronFontDisplay}"
                                    FontSize="17"
                                    FontWeight="Bold"
-                                   VerticalAlignment="Center" />
-                    </StackPanel>
+                                   VerticalAlignment="Center"
+                                   TextWrapping="NoWrap"
+                                   TextTrimming="CharacterEllipsis" />
+                    </Grid>
                     <TextBlock Text="AI COMMAND CENTRE"
                                Margin="0,6,0,0"
                                Foreground="{StaticResource AeronTextMutedBrush}"

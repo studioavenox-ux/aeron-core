@@ -124,8 +124,8 @@ internal static class LayoutAudit
                 text.DesiredSize.Width > framework.ActualWidth + Tolerance)
             {
                 findings.Add(
-                    $"the text '{Shorten(text.Text)}' needs {text.DesiredSize.Width:0.#}px " +
-                    $"but only has {framework.ActualWidth:0.#}px");
+                    $"the text '{Shorten(text.Text)}' in {Describe(text)} needs " +
+                    $"{text.DesiredSize.Width:0.#}px but only has {framework.ActualWidth:0.#}px");
             }
         }
 
