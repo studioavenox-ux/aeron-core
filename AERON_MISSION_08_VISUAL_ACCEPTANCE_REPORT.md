@@ -6,7 +6,9 @@
 **Branch:** `arena/ec35d3ca-aeron-core` (this session's branch)
 **Base:** `8cf08dc` — *Merge pull request #12 … Mission 07* (the verified Mission 07 baseline)
 **Pull request:** [#13](https://github.com/studioavenox-ux/aeron-core/pull/13)
-**Green CI run on the verified tip:** [`47632867581`](https://github.com/studioavenox-ux/aeron-core/actions/runs/47632867581) — **278 passed / 0 failed**, 5/5 suites, **22/22 steps**
+**Implementation tip (under test):** `6222dcf`
+**Green CI run on that tip:** [`47632867581`](https://github.com/studioavenox-ux/aeron-core/actions/runs/47632867581) — **278 passed / 0 failed**, 5/5 suites, **22/22 steps**
+**Later commits on the branch:** this report, and one wording fix — documentation only, no code change
 **Report date:** 2026-12-06
 **Mission type:** implementation + verification. Code merged into the branch, CI green, one pull request opened.
 
@@ -56,8 +58,8 @@ both weak forms with strong ones.
 |---|---|
 | Branch | `arena/ec35d3ca-aeron-core` |
 | Base | `8cf08dc` (Mission 07 verified baseline) |
-| Tip (verified) | `6222dcf` |
-| Commits on the branch | 4 |
+| Implementation tip (verified) | `6222dcf` |
+| Commits on the branch | 5 (3 code, 2 documentation) |
 | Files changed | 28 (20 modified, 8 added) |
 | Pull request | #13 |
 | Merged | Yes — see §8 |
@@ -165,6 +167,7 @@ this report.
 | `47632524347` | `6e5e597` | **FAIL** at step 13 (tests) | Build green, **277 passed / 1 failed**. The screenshot harness produced all 35 renders and found exactly one defect class, on every frame: the navigation rail's wordmark needed **67px** and was given **57px**. |
 | `47632863758` | `6222dcf` | **PASS** — 22/22 | The lockup was a horizontal `StackPanel`, so the wordmark was arranged in a slot narrower than the text it painted. It is now a grid: the mark takes an automatic column, the wordmark takes the rest, and its box always contains the text. |
 | `47632867581` | `6222dcf` | **PASS** — 22/22 | The verified run: **278 passed / 0 failed**, **35 audited renders, 35 clean**. |
+| `47633232233` | report commit | **PASS** — 22/22 | The report is documentation only. The same 278 tests and the same 35 clean renders, re-confirmed on the tip that carries the report. |
 
 The second failure is the mission working as intended. The audit was not asked
 whether the shell rendered; it was asked whether the shell was *correct*, and it
@@ -365,8 +368,9 @@ bad. A milestone that produced no renders fails.
 |---|---|
 | Pull request | [#13](https://github.com/studioavenox-ux/aeron-core/pull/13) |
 | Base | `main` (`8cf08dc`, the Mission 07 baseline) |
-| Verified tip | `6222dcf` |
+| Implementation tip (verified) | `6222dcf` |
 | Green CI on that tip | `47632867581` (pull request) and `47632863758` (push) |
+| Green CI on the report tip | `47633232233` (pull request) — same 278 tests, same 35 clean renders |
 | Merge method | `--merge`, one pull request, no rebase or squash |
 
 The Mission 07 report was written in the same way: the pull request carries the
