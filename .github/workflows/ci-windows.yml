@@ -85,7 +85,23 @@ jobs:
 
       - name: Verify the T9 APEX verification script exit-code contract and safety invariants
         shell: pwsh
-        run: pwsh -NoProfile -File scripts/test-verify-apex-t9.ps1
+        run: |
+          $output = (& pwsh -NoProfile -File scripts/test-verify-apex-t9.ps1 2>&1 | Out-String)
+          $code = $LASTEXITCODE
+          Write-Host $output
+          # Surface the suite result as a check annotation so the outcome is
+          # readable from the API and from the pull request view.
+          $all = @($output -split "`r?`n")
+          $tail = @($all | Select-Object -Last 45)
+          $message = (($tail | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }) -join ' ~ ')
+          if ($message.Length -gt 3000) { $message = $message.Substring(0, 3000) }
+          if ($code -ne 0) {
+            Write-Host "::error title=AERON T9 script test suite::$message"
+          }
+          else {
+            Write-Host "::notice title=AERON T9 script test suite::$message"
+          }
+          exit $code
 
       - name: Restore solution packages
         run: dotnet restore Aeron.sln
