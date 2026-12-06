@@ -664,7 +664,27 @@ published branch — not the local clone — is now the durable record.
 
 ---
 
-## 12. Summary of executed vs. not-executed actions
+## 12. Post-publication validation of the documentation commits
+
+Publishing this report re-triggers the required check. Because the change is Markdown-only, the
+gate applied is the **same 225 / 0 gate** — the report cannot make CI pass or fail, and its
+appearance in the tree does not alter the count.
+
+| Run | Commit | What it validated | Result |
+|---|---|---|---|
+| `47542385079` | `111cc65` | **the published R0 content itself** — the substantive validation | ✅ `TotalPassed=225 \| Failed=0 \| Suites(5)`, 17/17 steps |
+| `47596364162` | `a408245` | the addition of this report | ✅ `TotalPassed=225 \| Failed=0 \| Suites(5)`, 17/17 steps, `Aeron.Desktop.exe verified (162816 bytes, win-x64 Release)` |
+| *(this commit)* | *(this commit)* | the preflight status banner added alongside this report | The same 225 / 0 gate re-runs. **Verified out-of-band by the publishing session and reported to the Owner**, since a document cannot record the SHA of the commit that contains it. |
+
+**Only the required check re-runs on a documentation-only commit.** The three spike workflows did
+**not** trigger on `a408245`, because their `paths:` filters match only
+`prototypes/d2-10-sqlite3mc/**`, `spikes/d2-10-sqlcipher/**` and the workflow files themselves.
+A root-level Markdown change touches none of those paths. This is the path filter behaving
+exactly as designed and is a useful negative control on the trigger configuration.
+
+---
+
+## 13. Summary of executed vs. not-executed actions
 
 | Executed | Not executed |
 |---|---|
