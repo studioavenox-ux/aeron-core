@@ -103,7 +103,7 @@ Pass rule (plan §5): all planned tests pass in one CI run on a named commit. **
 | Spike executed in Windows CI | **Yes**, run 46274363108 |
 | Plan pass rule (§5 of the original plan) | **Not met.** S-09 partial. S-05c failed as an added test. |
 | D2-10 | **UNRESOLVED.** No Owner decision recorded. |
-| D2-11 | **Not created.** |
+| D2-11 | **Open, `UNRESOLVED`.** Register entry opened 2026-12-05 under R0; no Owner decision, no option selected, persistence still disabled. |
 | Persistence | **Disabled.** Production unchanged. |
 | PR #8 | **Unmerged.** |
 
@@ -325,4 +325,4 @@ GitHub's check annotations and job summaries were readable. I attempted to downl
 
 The follow-up remains confined to `spikes/d2-10-sqlcipher/` and the separate non-production workflows. The spike still uses `OpenGuarded` to reserve new files with `CreateNew`, open in `ReadWrite` mode with pooling disabled, apply `PRAGMA key` as the first SQL statement, verify a read before returning a connection, and emit sanitized failures. S-09 treats unreadable files as inconclusive, requires observed WAL/SHM/journal coverage, scans during backup, and fails closed on incomplete watcher coverage. R-09 interrupts SQLite's incremental backup API in a child process; child keys remain environment-only.
 
-**Status:** the latest behavioral run passed SQLite3MC 49/49 and SQLCipher 44/49. The provider-identity issue is resolved in the spike test harness and S-05c passes for both, but SQLCipher still fails W-10, S-09a, S-09f, R-01, and R-07. Aligning clean-runner work paths made the independent SQLCipher hash match the S0 hash; this supports path sensitivity, but does not establish signed provenance or arbitrary-environment reproducibility. A 49/49 SQLite3MC spike result is not production approval or a candidate selection. D2-10 remains **UNRESOLVED**; D2-11 remains separate and proposed; OD-1 through OD-8 remain unapproved; persistent memory remains disabled. No candidate is approved or selected for production. PR #8 remains Draft and unmerged.
+**Status:** the latest behavioral run passed SQLite3MC 49/49 and SQLCipher 44/49. The provider-identity issue is resolved in the spike test harness and S-05c passes for both, but SQLCipher still fails W-10, S-09a, S-09f, R-01, and R-07. Aligning clean-runner work paths made the independent SQLCipher hash match the S0 hash; this supports path sensitivity, but does not establish signed provenance or arbitrary-environment reproducibility. A 49/49 SQLite3MC spike result is not production approval or a candidate selection. D2-10 remains **UNRESOLVED**; D2-11 remains separate, is now an open register entry (`UNRESOLVED`, opened 2026-12-05 under R0), and has no Owner decision; OD-1 through OD-8 remain unapproved; persistent memory remains disabled. No candidate is approved or selected for production. PR #8 remains Draft and unmerged.

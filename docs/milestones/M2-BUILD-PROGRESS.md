@@ -36,8 +36,8 @@ unconnected prototypes. The authoritative description of the code is
 | Independent checkpoint | `PARTIAL` | Same-user file anchor; rollback resistance **not claimed** (D2-07) |
 | Windows vault | `BLOCKED` | AES-256-GCM + DPAPI implemented; storage refused pending D2-05/D2-06 |
 | Desktop surface | `PARTIAL` | Real status, real audit view, honest refusals; Owner controls locked |
-| Tests | `COMPLETE` (verified on Windows) | 142 executed, 142 passed, 0 failed across 5 suites; see §Verified CI run |
-| Windows CI | `GREEN` | Run `45927284931` @ `d89b52c`: build and all five suites pass |
+| Tests | `COMPLETE` (verified on Windows) | 223 executed, 223 passed, 0 failed across 5 suites; see §Verified CI run |
+| Windows CI | `GREEN` | Run `47143810190` @ `ea7b46d`: build and all five suites pass |
 
 ## Deliberately unimplemented (not defects)
 
@@ -74,19 +74,29 @@ The implementation environment has no .NET SDK, no PowerShell, and no NuGet acce
 every compiled result below comes from GitHub Actions on Windows, not from this
 environment.
 
-Run `45927284931` at commit `d89b52c`, workflow `ci-windows.yml`, SDK `10.0.404`:
+The original M2 verification run was `45927284931` at commit `d89b52c`, workflow
+`ci-windows.yml`, SDK `10.0.404`: 142 passed, 0 failed across 5 suites.
 
-| Suite | Result |
-|---|---|
-| `aeron.security.tests` | 96 / 96 |
-| `aeron.infrastructure.tests` | 19 / 19 |
-| `aeron.core.tests` | 8 / 8 |
-| `aeron.desktop.tests` | 12 / 12 |
-| `aeron.architecture.tests` | 7 / 7 |
-| **Total** | **142 passed, 0 failed** |
+The **current** verified Windows CI run is `47143810190` at commit `ea7b46d`
+(workflow `ci-windows.yml`, SDK `10.0.404`, 17/17 steps successful):
 
-The `Release` build with warnings-as-errors produced zero warnings, and the M2 gate
-(96 security tests executed, 142 total passed) reported success.
+| Suite | Result | Was (run `45927284931`) |
+|---|---|---|
+| `aeron.security.tests` | 96 / 96 | 96 / 96 |
+| `aeron.infrastructure.tests` | 93 / 93 | 19 / 19 |
+| `aeron.core.tests` | 13 / 13 | 8 / 8 |
+| `aeron.desktop.tests` | 12 / 12 | 12 / 12 |
+| `aeron.architecture.tests` | 9 / 9 | 7 / 7 |
+| **Total** | **223 passed, 0 failed** | **142 passed, 0 failed** |
+
+The growth is the memory subsystem and its architecture-isolation tests added by
+PR #11. The `Release` build with warnings-as-errors produced zero warnings, and the
+M2 gate (96 security tests executed, 223 total passed) reported success.
+
+> **Pending:** the R0 reconciliation branch (`arena/r0-integration`, head `f8d0b9c`)
+> additionally merges PR #3, which adds two desktop facts. It has **not** been run in
+> CI and therefore has **no** verified result. The expected outcome is 225 passed,
+> 0 failed; that expectation is not evidence.
 
 ## Honest statement of what is not verified
 

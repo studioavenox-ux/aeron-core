@@ -2,7 +2,7 @@
 
 > Copyright (c) 2026 Avenox Studio. All Rights Reserved.
 >
-> Status: `OPEN — OWNER ACTION REQUIRED` for `D2-02`–`D2-10`, `D2-01-T1`, and `D2-01-T2` (`D2-01` recorded as `RESOLVED (CONDITIONAL)` on `2026-11-28`; implementation not authorized).
+> Status: `OPEN — OWNER ACTION REQUIRED` for `D2-02`–`D2-11`, `D2-01-T1`, and `D2-01-T2` (`D2-01` recorded as `RESOLVED (CONDITIONAL)` on `2026-11-28`; implementation not authorized). `D2-11` was opened on `2026-12-05` under Season 2 Mission 01 (R0) to give an existing pending decision a register entry; opening it resolved nothing and authorized nothing.
 >
 > This register records only decisions that are **genuinely unresolved** and that the M2
 > implementation depends on. It does not restate, reselect, or reinterpret any confirmed
@@ -331,6 +331,79 @@ behavior" is not selecting an option.
 - **Current behavior:** A is implemented (`WindowsCredentialVault` takes only
   `IRedactionFilter` and no logger); B is not yet exercised because no diagnostics need a
   key fingerprint.
+
+---
+
+## D2-11 — Memory and document at-rest encryption
+
+- **Status:** `UNRESOLVED`
+- **Opened under:** Season 2 Mission 01 (R0 repository reconciliation), `2026-12-05`. This
+  entry was **missing** from this register while four foundation documents
+  (`D2-10-DATA-PROTECTION-PROPOSAL.md`, `D2-10-SPIKE-COMPARISON-AND-MAINTENANCE.md`,
+  `D2-10-SPIKE-REPORT.md`, `PHASE-1.1-MEMORY-REMEDIATION.md`) referenced `D2-11` as a
+  pending decision. The entry is opened so that the decision has a home and stops being
+  referenced without a record. **Opening this entry records no Owner decision, selects no
+  option, and authorizes no implementation.** It does not resolve `OD-1`; it is where
+  `OD-1`'s recommended option (b) would be recorded if the Owner selects it. The recorded
+  `D2-01` approval of `2026-11-28` refers to "`D2-02` through `D2-10` remain `OPEN`"
+  because `D2-11` did not exist on that date; that Owner-recorded text is preserved
+  unchanged and is not amended by this entry.
+- **Governance dependency:** C-01 (₹0 development and operating budget), C-02 (native
+  Windows desktop executable), C-12 (zero secret exposure in configs, logs, prompts or
+  memory), and requirements R3–R10 of `docs/foundation/D2-10-DATA-PROTECTION-PROPOSAL.md`
+  (no homemade cryptography; do not weaken the SecurityKernel, audit ledger or Owner
+  authentication; fail closed if the key or the store cannot be verified; keys never appear
+  in logs, audit records or exceptions; migration never silently converts or overwrites an
+  existing database; production persistence stays disabled until the Owner decides).
+  `D2-05` and `D2-06` are the vault precedents for envelope encryption and key custody.
+  `D2-10` governs secret-shaped material in state files and diagnostics.
+- **What is unresolved:** whether the AERON memory database and the ingested source
+  documents are encrypted at rest, and if so by which engine, under which key protection,
+  with which recovery and backup consequences, and on what basis persistence may ever be
+  enabled. The alternatives are recorded as `OD-1`–`OD-8` in
+  `docs/foundation/D2-10-DATA-PROTECTION-PROPOSAL.md` §10. **None of them is approved.**
+- **Why implementation depends on it:** the memory subsystem has exactly two storage modes
+  — `Disabled` (the default) and `EphemeralInMemory`. There is **no** file-backed mode, and
+  `MemoryServiceTests.StorageModes_HaveNoFileBackedOption_UntilD210IsDecided` asserts that
+  absence deliberately. Adding a file-backed mode is precisely the change this decision
+  authorizes, and it cannot be written before an engine, a key protection scheme, a recovery
+  policy and a backup scope exist. The spike evidence in
+  `docs/foundation/D2-10-SPIKE-REPORT.md` is non-production feasibility evidence for
+  candidate engines; it does not select a candidate.
+- **Viable alternatives:**
+  - **A. Defer — keep memory ephemeral.** Persistence stays `Disabled` and this entry stays
+    open. No new attack surface, no new key custody, no native build.
+  - **B. Self-built native engine with a named owner.** Build SQLCipher or SQLite3MC from
+    pinned upstream source in CI (the `OD-3` supply-chain option). Strongest plaintext
+    absence, but it adds a native build, a crypto provider, a patch owner and an
+    attribution obligation.
+  - **C. Vetted managed provider with native encryption.** Use the documented
+    `Microsoft.Data.Sqlite` provider identity path (`e_sqlcipher` / `e_sqlite3mc`). Less
+    build surface, but the native library still has to be obtained, pinned and attributed
+    somewhere.
+  - **D. Stay plaintext and record the gap.** Keep the memory database unencrypted under the
+    M1 current-user ACL, as `OD-4` proposes for the foundation database. This must be an
+    explicit Owner acceptance of a known gap, never a default.
+- **Security implications:** A and D leave memory content readable by anything running as
+  the Owner Windows user, which is the same boundary `D2-04` has not yet closed. B and C
+  protect against at-rest disclosure to other local processes and against offline disk
+  reads, but they introduce key custody: DPAPI `CurrentUser` protection means a device
+  reset or profile loss destroys the data key, which is exactly the `OD-6` recovery
+  question. No option here is a backup design — `OD-7` remains a separate decision, and
+  the current repository has no memory backup or restore path at all.
+- **Recommendation:** **A for now, then B conditional on the Owner naming a build owner.**
+  The spike evidence shows feasibility, not readiness: SQLite3MC passed 49/49 and SQLCipher
+  44/49, but SQLCipher still fails plaintext-in-sorter-spill (`S-09a`, `S-09f`) and
+  writes-on-dispose (`R-01`, `R-07`), and the native builds are neither byte-reproducible
+  across runner paths nor signed. Selecting a candidate on spike numbers alone would
+  overstate the evidence.
+- **Current fail-closed behavior:** `MemoryStorageMode.Disabled` is the default.
+  `MemoryService.StartAsync` returns success with the service in the `Disabled` state,
+  opens no store, and every memory operation then fails closed with the error code
+  `MEMORY_UNAVAILABLE`. No file-backed mode exists in the tree, and the architecture tests
+  keep memory types out of the security kernel and the contracts assembly. This is the
+  `OD-8` posture ("remain `Disabled`") — which the proposal records as its
+  **recommendation**, not as a decision.
 
 ---
 

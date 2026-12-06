@@ -9,9 +9,10 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - arena/073280ba-aeron-core
+      - 'arena/**'
     paths:
       - 'prototypes/d2-10-sqlite3mc/**'
+      - 'spikes/d2-10-sqlcipher/**'
       - '.github/workflows/d2-10-spike-windows.yml'
 
 permissions:

@@ -1,0 +1,90 @@
+<UserControl x:Class="Aeron.Desktop.Views.ActiveConversationView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Aeron.Desktop.Controls"
+             xmlns:vm="clr-namespace:Aeron.Desktop.ViewModels"
+             Background="Transparent"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True"
+             TextOptions.TextFormattingMode="Display">
+
+    <ScrollViewer Style="{StaticResource AeronScrollViewerStyle}"
+                  Padding="24,20,20,24"
+                  Focusable="False">
+        <StackPanel>
+
+            <TextBlock Text="{Binding Headline}" Style="{StaticResource AeronDisplayTitleStyle}" />
+            <TextBlock Text="{Binding Explanation}" Style="{StaticResource AeronBodyStyle}" Margin="0,8,0,0" />
+
+            <!-- Transcript. The transcript and the empty state are driven by one
+                 fact, the number of turns, so they can never both be on screen. -->
+            <Border Style="{StaticResource AeronCardBorderStyle}" Margin="0,20,0,0" MinHeight="220">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="TRANSCRIPT" Style="{StaticResource AeronCardHeadingStyle}" />
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding StateText}"
+                                   Style="{StaticResource AeronLabelStyle}"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+
+                    <ItemsControl x:Name="TranscriptList"
+                                  ItemsSource="{Binding Transcript}"
+                                  Focusable="False"
+                                  Visibility="{Binding ShowsTranscript, Converter={StaticResource AeronBoolToVisibility}}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:ConversationTurnViewModel}">
+                                <Border Style="{StaticResource AeronDataRowStyle}" Padding="0,10">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Author}" Style="{StaticResource AeronValueStyle}" FontSize="12.5" />
+                                        <TextBlock Text="{Binding Body}" Style="{StaticResource AeronCaptionStyle}" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <controls:AeronEmptyState x:Name="TranscriptEmptyState"
+                                              Title="{Binding EmptyStateTitle}"
+                                              Message="{Binding EmptyStateMessage}"
+                                              Tone="{Binding StateTone}"
+                                              Visibility="{Binding ShowsEmptyState, Converter={StaticResource AeronBoolToVisibility}}" />
+                </StackPanel>
+            </Border>
+
+            <!-- Composer -->
+            <Border Style="{StaticResource AeronCardBorderStyle}" Margin="0,20,0,0">
+                <StackPanel>
+                    <TextBlock Text="COMPOSER" Style="{StaticResource AeronCardHeadingStyle}" />
+                    <TextBox Text="{Binding DraftText, UpdateSourceTrigger=PropertyChanged}"
+                             Style="{StaticResource AeronTextBoxStyle}"
+                             MinHeight="64"
+                             TextWrapping="Wrap"
+                             AcceptsReturn="True"
+                             VerticalScrollBarVisibility="Auto"
+                             IsEnabled="{Binding CanSend}"
+                             AutomationProperties.Name="Conversation composer" />
+                    <TextBlock Text="The composer stays disabled while no inference provider is connected, so a message can never be typed into a void."
+                               Style="{StaticResource AeronCaptionStyle}"
+                               Margin="0,10,0,0" />
+                </StackPanel>
+            </Border>
+
+            <!-- Policy constraints -->
+            <TextBlock Text="GOVERNING CONSTRAINTS" Style="{StaticResource AeronCardHeadingStyle}" Margin="0,22,0,10" />
+
+            <Border Style="{StaticResource AeronCardBorderStyle}">
+                <StackPanel>
+                    <ItemsControl ItemsSource="{Binding Constraints}"
+                                  ItemTemplate="{StaticResource AeronCapabilityRowTemplate}"
+                                  Focusable="False" />
+                </StackPanel>
+            </Border>
+
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

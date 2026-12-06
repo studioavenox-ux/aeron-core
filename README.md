@@ -7,14 +7,18 @@ AERON — An intelligent, multi-agent personal AI assistant for Windows, built w
 
 ## Project Status
 
-- **Current Milestone:** Milestone 1 — Native Windows Application Foundation
+- **Current Milestone:** Milestone 2 — Production Security Kernel (implemented and CI-verified; **not Owner-accepted** — 12 open entries in the M2 decision register). Season 2 Mission 02 (R0 repository stabilisation) is in progress on the integration branch `arena/r0-integration`.
 - **Technology Stack:** C# 14 · .NET 10 LTS · WPF (`win-x64` native Windows executable)
 - **Minimum Supported OS:** Windows 11 Version 25H2 (Build 26200, `x64`) or newer
 - **Reference Development Host (`APEX`):** Windows 11 (`x64`), Intel Core i5 (13th Gen), 16 GB RAM, Intel Integrated Graphics
 
-Milestone 1 intentionally delivers only the verified native Windows desktop foundation: modular solution architecture, application lifecycle management, single-instance coordination, native Win32 system tray integration, secure user-scoped configuration, unconditional secret-redacting logging, SQLite WAL persistence with checksum-verified migrations, initial governance records, automated tests, and Windows GitHub Actions CI.
+Milestone 1 delivers the verified native Windows desktop foundation: modular solution architecture, application lifecycle management, single-instance coordination, native Win32 system tray integration, secure user-scoped configuration, unconditional secret-redacting logging, SQLite WAL persistence with checksum-verified migrations, initial governance records, automated tests, and Windows GitHub Actions CI. Milestone 2 adds the fail-closed production security kernel: identity authority, deterministic default-deny policy, HMAC-bound single-use approvals, a hash-chained durable audit ledger, and an AES-256-GCM/DPAPI vault whose storage is refused while the encryption policy is unapproved.
 
-Model gateway integration (OmniRoute), full permission/approval enforcement, contextual memory, multi-agent execution, voice interaction, realistic avatars, and the interactive virtual headquarters are deferred to subsequent milestones per [`docs/architecture/BLUEPRINT.md`](docs/architecture/BLUEPRINT.md).
+The last verified Windows CI run is `47143810190` at `ea7b46d`: **223 passed, 0 failed** across 5 suites (security 96, core 13, infrastructure 93, desktop 12, architecture 9). The owner-verified M1 runtime results for `AT-M1-APEX-01`…`05` are recorded in [`docs/milestones/M1-APEX-VERIFICATION.md`](docs/milestones/M1-APEX-VERIFICATION.md); `AT-M1-APEX-04` carries an Owner-accepted deviation (working set ≈ 280 MB against a ≤ 120 MB target).
+
+Foundation adoption: the Sir Thaddeus (Apache-2.0) audit, compatibility verdicts, and the selective-adoption decision are recorded in [`docs/foundation/`](docs/foundation/SIR-THADDEUS-ADOPTION-AUDIT.md), with attribution in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). **Upstream code has been imported:** the SQLite/FTS5 memory store under `src/Aeron.Infrastructure/Memory/` is adapted from Sir Thaddeus at commit `845b50c` under Apache-2.0, with a per-file attribution header on every ported file and the licence bundled at `src/Aeron.Infrastructure/Memory/LICENSE-SIR-THADDEUS-APACHE-2.0.txt`. The upstream embedding/LLM-client path, `AutoMemoryExtractor`, model downloads and the PDF/Office readers were deliberately excluded.
+
+Contextual memory exists as an **isolated prototype that is disabled in production**: `MemoryStorageMode` has only `Disabled` (the default) and `EphemeralInMemory`, and there is no file-backed mode, because `D2-10` is unresolved and `D2-11` is open. Model gateway integration (OmniRoute), multi-agent execution, permission-controlled tool execution, voice interaction, realistic avatars, and the interactive virtual headquarters remain deferred to subsequent milestones per [`docs/architecture/BLUEPRINT.md`](docs/architecture/BLUEPRINT.md).
 
 ---
 
