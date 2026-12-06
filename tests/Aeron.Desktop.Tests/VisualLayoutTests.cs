@@ -1,6 +1,5 @@
 using System.IO;
 using System.Windows;
-using System.Windows.Media;
 using Aeron.Contracts;
 using Aeron.Core;
 using Aeron.Desktop.ViewModels;
@@ -64,7 +63,7 @@ public sealed class VisualLayoutTests : IDisposable
     }
 
     [Fact]
-    public void ActivityAuditView_RendersTheRecordsAndNeverTheEmptyStateAtTheSameTime()
+    public async Task ActivityAuditView_RendersTheRecordsAndNeverTheEmptyStateAtTheSameTime()
     {
         WpfTestHost.EnsureApplication();
 
@@ -75,13 +74,13 @@ public sealed class VisualLayoutTests : IDisposable
             new SecurityKernelStartupResult(kernel, "operational", string.Empty),
             new NullLogger());
 
-        populated.RefreshAsync().GetAwaiter().GetResult();
+        await populated.RefreshAsync();
 
         var filtered = new ActivityAuditViewModel(
             new SecurityKernelStartupResult(kernel, "operational", string.Empty),
             new NullLogger());
 
-        filtered.RefreshAsync().GetAwaiter().GetResult();
+        await filtered.RefreshAsync();
         filtered.FilterText = "no-such-kind";
 
         WpfTestHost.Run(() =>
@@ -197,7 +196,7 @@ public sealed class VisualLayoutTests : IDisposable
             view.ApplyResponsiveLayout(1000);
             view.UpdateLayout();
 
-            foreach (var element in Descendants(view))
+            foreach (var element in LayoutAudit.Descendants(view))
             {
                 if (element.Visibility != Visibility.Visible)
                 {
@@ -209,39 +208,25 @@ public sealed class VisualLayoutTests : IDisposable
                     continue;
                 }
 
+                // Content in a region the user can scroll sideways is allowed to be
+                // wider than the shell, because the user can bring it into view.
+                if (LayoutAudit.HasHorizontallyScrollableAncestor(element, view))
+                {
+                    continue;
+                }
+
                 var bounds = element.TransformToAncestor(view).TransformBounds(
                     new Rect(0, 0, element.RenderSize.Width, element.RenderSize.Height));
 
                 Assert.True(
-                    bounds.Right <= view.ActualWidth + 1,
+                    bounds.Right <= view.ActualWidth + LayoutAudit.Tolerance,
                     $"'{element.GetType().Name}' reaches {bounds.Right:0.#}px, past the {view.ActualWidth:0.#}px shell width.");
 
                 Assert.True(
-                    bounds.Left >= -1,
+                    bounds.Left >= -LayoutAudit.Tolerance,
                     $"'{element.GetType().Name}' starts at {bounds.Left:0.#}px, before the shell origin.");
             }
         });
-    }
-
-    /// <summary>Walks the visual tree below the given root.</summary>
-    private static IEnumerable<FrameworkElement> Descendants(DependencyObject root)
-    {
-        var count = VisualTreeHelper.GetChildrenCount(root);
-
-        for (var index = 0; index < count; index++)
-        {
-            if (VisualTreeHelper.GetChild(root, index) is not FrameworkElement child)
-            {
-                continue;
-            }
-
-            yield return child;
-
-            foreach (var descendant in Descendants(child))
-            {
-                yield return descendant;
-            }
-        }
     }
 
     private async Task<ShellViewModel> CreateShellAsync()

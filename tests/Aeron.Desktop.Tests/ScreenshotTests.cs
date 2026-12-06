@@ -172,10 +172,14 @@ public sealed class ScreenshotTests : IDisposable
             .SelectMany(static entry => entry.Findings.Select(finding => $"{entry.Screen} {entry.Viewport}: {finding}"))
             .ToArray();
 
-        Assert.True(
-            defects.Length == 0,
-            "The rendered shell has layout defects:" + Environment.NewLine +
-            string.Join(Environment.NewLine, defects));
+        if (defects.Length > 0)
+        {
+            // The defects are listed in the failure message so one run shows every
+            // problem rather than only the first.
+            throw new InvalidOperationException(
+                "The rendered shell has layout defects:" + Environment.NewLine +
+                string.Join(Environment.NewLine, defects));
+        }
     }
 
     private static LayoutAuditEntry Render(

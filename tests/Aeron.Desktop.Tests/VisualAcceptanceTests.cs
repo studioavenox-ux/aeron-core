@@ -246,8 +246,8 @@ public sealed class VisualAcceptanceTests : IDisposable
         Assert.False(AeronResponsive.ShowsStatusPills(1100));
 
         // The navigation rail narrows but never disappears: navigation stays reachable.
-        Assert.Equal(232, AeronResponsive.RailWidthFor(1600, 232));
-        Assert.Equal(AeronResponsive.CompactRailWidth, AeronResponsive.RailWidthFor(1000, 232));
+        Assert.Equal(232d, AeronResponsive.RailWidthFor(1600d, 232d));
+        Assert.Equal(AeronResponsive.CompactRailWidth, AeronResponsive.RailWidthFor(1000d, 232d));
         Assert.True(AeronResponsive.CompactRailWidth > 0);
 
         // The tile grid reflows onto fewer columns. No font size is touched.

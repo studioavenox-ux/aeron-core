@@ -41,7 +41,7 @@ internal static class LayoutAudit
     private const byte CanvasRed = 0x08;
 
     /// <summary>The slack, in device-independent pixels, allowed for rounding.</summary>
-    private const double Tolerance = 1.5;
+    public const double Tolerance = 1.5;
 
     /// <summary>Inspects a rendered shell and returns everything the report needs.</summary>
     public static LayoutAuditEntry Inspect(
@@ -209,7 +209,7 @@ internal static class LayoutAudit
     /// Content in such a region is allowed to be wider than the shell, because the
     /// user can bring it into view.
     /// </summary>
-    private static bool HasHorizontallyScrollableAncestor(DependencyObject element, DependencyObject root)
+    public static bool HasHorizontallyScrollableAncestor(DependencyObject element, DependencyObject root)
     {
         var current = VisualTreeHelper.GetParent(element);
 
