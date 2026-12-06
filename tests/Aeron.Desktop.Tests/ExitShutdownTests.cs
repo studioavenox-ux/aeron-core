@@ -1,6 +1,9 @@
+using System;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using Aeron.Contracts;
 using Aeron.Core;
-using Aeron.Desktop.Tray;
 using Aeron.Desktop.ViewModels;
 using Aeron.Infrastructure;
 using Xunit;
@@ -8,46 +11,54 @@ using Xunit;
 namespace Aeron.Desktop.Tests;
 
 /// <summary>
-/// Regression tests for Mission 09 Priority A: the explicit Exit action must always mean a complete,
-/// observable shutdown, and a failed shutdown must never be reported as a successful exit.
+/// Mission 09 Priority A regression tests. The explicit Exit action must be a single, observable
+/// shutdown: never minimized to tray, never reported as exited before the lifecycle is Stopped,
+/// never double-stopped, and never left as a hidden process after a failed or slow stop.
 /// </summary>
 public sealed class ExitShutdownTests
 {
-    private sealed class CountingTray : ISystemTrayService
-    {
-        public bool IsIconRegistered { get; private set; } = true;
-        public int DisposeCallCount { get; private set; }
+    private static readonly TimeSpan ShortTimeout = TimeSpan.FromMilliseconds(75);
+    private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(10);
 
-        public event EventHandler? OpenRequested;
-        public event EventHandler? MinimizeToTrayRequested;
-        public event EventHandler? ExitRequested;
-
-        public bool Initialize(string tooltipText) => true;
-
-        public void UpdateTooltip(string tooltipText)
-        {
-        }
-
-        public void Dispose()
-        {
-            DisposeCallCount++;
-            IsIconRegistered = false;
-        }
-    }
-
-    /// <summary>Lifecycle double whose stop behaviour is controlled per test.</summary>
+    /// <summary>
+    /// Lifecycle double with a scripted StopAsync. It records call count and the maximum number of
+    /// StopAsync operations ever in flight at once, so "no concurrent stop" is asserted directly.
+    /// </summary>
     private sealed class ScriptedLifecycle : IAppLifecycle
     {
-        private readonly Func<Task> _stopBehaviour;
+        private readonly object _gate = new();
+        private readonly Func<ScriptedLifecycle, Task> _stopScript;
         private int _stopCalls;
+        private int _inFlight;
+        private int _maxInFlight;
 
-        public ScriptedLifecycle(Func<Task> stopBehaviour, AppLifecycleState state)
+        public ScriptedLifecycle(AppLifecycleState initialState, Func<ScriptedLifecycle, Task> stopScript)
         {
-            _stopBehaviour = stopBehaviour;
-            CurrentState = state;
+            _stopScript = stopScript;
+            CurrentState = initialState;
         }
 
-        public int StopCallCount => Volatile.Read(ref _stopCalls);
+        public int StopCallCount
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _stopCalls;
+                }
+            }
+        }
+
+        public int MaxConcurrentStopCalls
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _maxInFlight;
+                }
+            }
+        }
 
         public string InstanceId => "exit-test-instance";
 
@@ -61,15 +72,32 @@ public sealed class ExitShutdownTests
 
         public bool IsConfigValid => true;
 
+        public void SetState(AppLifecycleState state) => CurrentState = state;
+
         public IDisposable RegisterShutdownHook(Func<CancellationToken, Task> shutdownHook) => new NoopDisposable();
 
         public Task StartAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
         public async Task StopAsync(string reason = "Normal shutdown")
         {
-            Interlocked.Increment(ref _stopCalls);
-            await _stopBehaviour().ConfigureAwait(false);
-            CurrentState = AppLifecycleState.Stopped;
+            lock (_gate)
+            {
+                _stopCalls++;
+                _inFlight++;
+                _maxInFlight = Math.Max(_maxInFlight, _inFlight);
+            }
+
+            try
+            {
+                await _stopScript(this).ConfigureAwait(false);
+            }
+            finally
+            {
+                lock (_gate)
+                {
+                    _inFlight--;
+                }
+            }
         }
 
         public void TriggerEmergencyStop(string reason)
@@ -89,181 +117,380 @@ public sealed class ExitShutdownTests
         }
     }
 
-    private sealed class NoopHealth : IFoundationHealthService
+    private sealed class Fixture : IAsyncDisposable
     {
-        public Task<FoundationHealthSnapshot> CaptureSnapshotAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(new FoundationHealthSnapshot(
-                "0.1.0",
-                ".NET 10",
-                "exit-test-instance",
-                AppLifecycleState.Running,
-                DateTimeOffset.UnixEpoch,
-                DateTimeOffset.UnixEpoch,
-                Path.GetTempPath(),
-                true,
-                true,
-                true,
-                true,
-                new DatabaseHealthResult(true, "wal", true, true, 1, 1, "ok"),
-                new OsBaselineReport(true, true, 26200, 26200, "Windows 11 25H2", true, "ok")));
-    }
+        private readonly string _tempRoot;
+        private readonly AeronFoundationHost _host;
 
-    private static async Task<AeronFoundationHost> CreateHostAsync(string tempRoot)
-    {
-        var host = AeronFoundationHost.Create(AppPaths.FromRoot(tempRoot));
-        await host.Lifecycle.StartAsync();
-        return host;
-    }
-
-    private static string NewTempRoot() =>
-        Path.Combine(Path.GetTempPath(), $"aeron-exit-tests-{Guid.NewGuid():N}");
-
-    private static void TryDeleteDirectory(string path)
-    {
-        try
+        private Fixture(string tempRoot, AeronFoundationHost host, ScriptedLifecycle lifecycle)
         {
-            if (Directory.Exists(path))
+            _tempRoot = tempRoot;
+            _host = host;
+            Lifecycle = lifecycle;
+            Tray = new RecordingSystemTrayService();
+            Assert.True(Tray.Initialize("AERON"));
+        }
+
+        public ScriptedLifecycle Lifecycle { get; }
+
+        public RecordingSystemTrayService Tray { get; }
+
+        public MainWindowViewModel ViewModel { get; private set; } = null!;
+
+        public int ShutdownRaisedCount { get; private set; }
+
+        public int HideToTrayCount { get; private set; }
+
+        public int RestoreCount { get; private set; }
+
+        public static Fixture Create(
+            AppLifecycleState initialState,
+            Func<ScriptedLifecycle, Task> stopScript,
+            TimeSpan? exitStopTimeout = null)
+        {
+            var tempRoot = Path.Combine(Path.GetTempPath(), $"aeron-exit-tests-{Guid.NewGuid():N}");
+            var host = AeronFoundationHost.Create(AppPaths.FromRoot(tempRoot));
+            var lifecycle = new ScriptedLifecycle(initialState, stopScript);
+            var fixture = new Fixture(tempRoot, host, lifecycle);
+            fixture.ViewModel = new MainWindowViewModel(
+                lifecycle,
+                host.HealthService,
+                host.EventBus,
+                fixture.Tray,
+                host.Logger,
+                uiDispatcher: null,
+                security: null,
+                exitStopTimeout: exitStopTimeout ?? WaitLimit);
+
+            fixture.ViewModel.ShutdownApplicationRequested += (_, _) => fixture.ShutdownRaisedCount++;
+            fixture.ViewModel.HideToTrayRequested += (_, _) => fixture.HideToTrayCount++;
+            fixture.ViewModel.RestoreWindowRequested += (_, _) => fixture.RestoreCount++;
+            return fixture;
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            ViewModel.Dispose();
+            await _host.DisposeAsync().ConfigureAwait(false);
+            TryDeleteDirectory(_tempRoot);
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
             {
-                Directory.Delete(path, recursive: true);
+                if (Directory.Exists(path))
+                {
+                    Directory.Delete(path, recursive: true);
+                }
+            }
+            catch (IOException)
+            {
+                // Best-effort temp cleanup; the directory is unique per test.
             }
         }
-        catch (IOException)
-        {
-            // Best-effort temp cleanup.
-        }
     }
 
-    [Fact]
-    public async Task Exit_Succeeds_RemovesTray_StopsLifecycle_AndRequestsProcessShutdown()
+    private static Task StopNow(ScriptedLifecycle lifecycle)
     {
-        var tempRoot = NewTempRoot();
+        lifecycle.SetState(AppLifecycleState.Stopped);
+        return Task.CompletedTask;
+    }
+
+    private static Task FailWhileRunning() =>
+        Task.FromException(new InvalidOperationException("simulated pre-transition fault"));
+
+    private static Task FailWhileStopping(ScriptedLifecycle lifecycle)
+    {
+        lifecycle.SetState(AppLifecycleState.Stopping);
+        return Task.FromException(new InvalidOperationException("simulated mid-shutdown fault"));
+    }
+
+    private static Func<ScriptedLifecycle, Task> Gated(Task gate, Func<ScriptedLifecycle, Task> afterGate) =>
+        async lifecycle =>
+        {
+            await gate.ConfigureAwait(false);
+            await afterGate(lifecycle).ConfigureAwait(false);
+        };
+
+    /// <summary>Waits until a status change matches the predicate, so late, off-request outcomes can be asserted.</summary>
+    private static async Task WaitForStatusAsync(MainWindowViewModel vm, Func<string, bool> predicate)
+    {
+        var matched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Handler(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(MainWindowViewModel.ExitStatusText) && predicate(vm.ExitStatusText))
+            {
+                matched.TrySetResult();
+            }
+        }
+
+        vm.PropertyChanged += Handler;
         try
         {
-            await using var host = await CreateHostAsync(tempRoot);
-            var lifecycle = new ScriptedLifecycle(() => Task.CompletedTask, AppLifecycleState.Running);
-            var tray = new CountingTray();
-            var hideCount = 0;
-            var shutdownCount = 0;
+            if (predicate(vm.ExitStatusText))
+            {
+                return;
+            }
 
-            using var vm = new MainWindowViewModel(lifecycle, new NoopHealth(), host.EventBus, tray, host.Logger);
-            vm.HideToTrayRequested += (_, _) => hideCount++;
-            vm.ShutdownApplicationRequested += (_, _) => shutdownCount++;
-
-            var exited = await vm.RequestExitAsync("test exit");
-
-            Assert.True(exited);
-            Assert.True(vm.IsExplicitExitInProgress);
-            Assert.Equal(0, hideCount);
-            Assert.Equal(1, tray.DisposeCallCount);
-            Assert.False(tray.IsIconRegistered);
-            Assert.Equal(AppLifecycleState.Stopped, lifecycle.CurrentState);
-            Assert.Equal(1, shutdownCount);
-            Assert.Equal(string.Empty, vm.ExitErrorText);
+            await matched.Task.WaitAsync(WaitLimit).ConfigureAwait(false);
         }
         finally
         {
-            TryDeleteDirectory(tempRoot);
+            vm.PropertyChanged -= Handler;
         }
     }
 
     [Fact]
-    public async Task Exit_DuplicateRequests_RunTeardownExactlyOnce()
+    public async Task Exit_Succeeds_RemovesTray_StopsLifecycle_AndRaisesShutdownOnce_WithCloseToTrayEnabled()
     {
-        var tempRoot = NewTempRoot();
-        try
-        {
-            await using var host = await CreateHostAsync(tempRoot);
-            var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var lifecycle = new ScriptedLifecycle(() => gate.Task, AppLifecycleState.Running);
-            var tray = new CountingTray();
-            var shutdownCount = 0;
+        await using var fixture = Fixture.Create(AppLifecycleState.Running, StopNow);
+        var vm = fixture.ViewModel;
+        Assert.True(vm.CloseToTray);
 
-            using var vm = new MainWindowViewModel(lifecycle, new NoopHealth(), host.EventBus, tray, host.Logger);
-            vm.ShutdownApplicationRequested += (_, _) => Interlocked.Increment(ref shutdownCount);
+        var exited = await vm.RequestExitAsync("explicit exit");
 
-            var first = vm.RequestExitAsync("first");
-            var second = await vm.RequestExitAsync("second");
-            var third = await vm.RequestExitAsync("third");
+        Assert.True(exited);
+        Assert.True(vm.IsExitCompleted);
+        Assert.True(vm.IsExplicitExitInProgress);
+        Assert.Equal(AppLifecycleState.Stopped, fixture.Lifecycle.CurrentState);
+        Assert.Equal(1, fixture.Lifecycle.StopCallCount);
+        Assert.Equal(1, fixture.Tray.DisposeCallCount);
+        Assert.False(fixture.Tray.IsIconRegistered);
+        Assert.Equal(1, fixture.ShutdownRaisedCount);
+        Assert.Equal(0, fixture.HideToTrayCount);
+        Assert.Equal(string.Empty, vm.ExitStatusText);
 
-            Assert.False(second);
-            Assert.False(third);
-
-            gate.SetResult();
-            Assert.True(await first);
-
-            Assert.Equal(1, lifecycle.StopCallCount);
-            Assert.Equal(1, tray.DisposeCallCount);
-            Assert.Equal(1, shutdownCount);
-        }
-        finally
-        {
-            TryDeleteDirectory(tempRoot);
-        }
+        // A completed exit authorizes window close, even though CloseToTray is enabled.
+        Assert.Equal(WindowCloseAction.AllowShutdown, vm.HandleWindowClosing());
     }
 
     [Fact]
-    public async Task Exit_WhenLifecycleStopFails_DoesNotFalselyExit_KeepsTrayAndWindowRecoverable()
+    public async Task Exit_DuplicateRequests_NeverStartASecondStop_AndTeardownRunsOnce()
     {
-        var tempRoot = NewTempRoot();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var fixture = Fixture.Create(AppLifecycleState.Running, Gated(release.Task, StopNow));
+        var vm = fixture.ViewModel;
+
+        var first = vm.RequestExitAsync("first");
+        var duplicate1 = await vm.RequestExitAsync("duplicate 1");
+        var duplicate2 = await vm.RequestExitAsync("duplicate 2");
+
+        Assert.False(duplicate1);
+        Assert.False(duplicate2);
+
+        release.SetResult();
+        Assert.True(await first);
+
+        Assert.Equal(1, fixture.Lifecycle.StopCallCount);
+        Assert.Equal(1, fixture.Lifecycle.MaxConcurrentStopCalls);
+        Assert.Equal(1, fixture.Tray.DisposeCallCount);
+        Assert.Equal(1, fixture.ShutdownRaisedCount);
+    }
+
+    [Fact]
+    public async Task Exit_WhenStopThrowsWhileLifecycleRunning_IsRecoverable_KeepsTrayAndWindow()
+    {
+        await using var fixture = Fixture.Create(AppLifecycleState.Running, _ => FailWhileRunning());
+        var vm = fixture.ViewModel;
+
+        var exited = await vm.RequestExitAsync("failing exit");
+
+        Assert.False(exited);
+        Assert.False(vm.IsExitCompleted);
+        Assert.False(vm.IsExplicitExitInProgress);
+        Assert.Equal(0, fixture.Tray.DisposeCallCount);
+        Assert.True(fixture.Tray.IsIconRegistered);
+        Assert.Equal(0, fixture.ShutdownRaisedCount);
+        Assert.Contains("did not exit", vm.ExitStatusText, StringComparison.Ordinal);
+        Assert.Contains("press Exit to retry", vm.ExitStatusText, StringComparison.Ordinal);
+
+        // The raw exception text is never shown to the owner.
+        Assert.DoesNotContain("simulated pre-transition fault", vm.ExitStatusText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Exit_WhenStopThrowsAndLifecycleIsStopping_RetryIsBlocked_AndWindowStaysOpen()
+    {
+        await using var fixture = Fixture.Create(AppLifecycleState.Running, FailWhileStopping);
+        var vm = fixture.ViewModel;
+
+        Assert.False(await vm.RequestExitAsync("failing exit"));
+        Assert.Equal(AppLifecycleState.Stopping, fixture.Lifecycle.CurrentState);
+        Assert.True(vm.IsExplicitExitInProgress);
+        Assert.Equal(WindowCloseAction.KeepRunning, vm.HandleWindowClosing());
+
+        // Retrying against a lifecycle that is not Running must not issue another stop.
+        Assert.False(await vm.RequestExitAsync("retry against stopping lifecycle"));
+        Assert.Equal(1, fixture.Lifecycle.StopCallCount);
+        Assert.Equal(0, fixture.Tray.DisposeCallCount);
+        Assert.Equal(0, fixture.ShutdownRaisedCount);
+        Assert.Contains("restart AERON", vm.ExitStatusText, StringComparison.Ordinal);
+        Assert.DoesNotContain("simulated mid-shutdown fault", vm.ExitStatusText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Exit_WhenStopTimesOut_ReportsInProgress_AndDoesNotClaimExit()
+    {
+        var neverReleased = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var fixture = Fixture.Create(
+            AppLifecycleState.Running,
+            Gated(neverReleased.Task, StopNow),
+            exitStopTimeout: ShortTimeout);
+        var vm = fixture.ViewModel;
+
         try
         {
-            await using var host = await CreateHostAsync(tempRoot);
-            var lifecycle = new ScriptedLifecycle(
-                () => throw new InvalidOperationException("simulated teardown fault"),
-                AppLifecycleState.Running);
-            var tray = new CountingTray();
-            var restoreCount = 0;
-            var shutdownCount = 0;
-
-            using var vm = new MainWindowViewModel(lifecycle, new NoopHealth(), host.EventBus, tray, host.Logger);
-            vm.RestoreWindowRequested += (_, _) => restoreCount++;
-            vm.ShutdownApplicationRequested += (_, _) => shutdownCount++;
-
-            var exited = await vm.RequestExitAsync("failing exit");
+            var exited = await vm.RequestExitAsync("slow exit");
 
             Assert.False(exited);
-            Assert.Equal(0, shutdownCount);
-            Assert.Equal(0, tray.DisposeCallCount);
-            Assert.True(tray.IsIconRegistered);
-            Assert.False(vm.IsExplicitExitInProgress);
-            Assert.True(vm.IsWindowVisible);
-            Assert.False(vm.IsHiddenToTray);
-            Assert.Equal(1, restoreCount);
-            Assert.False(string.IsNullOrWhiteSpace(vm.ExitErrorText));
-            Assert.Contains("did not exit", vm.ExitErrorText, StringComparison.Ordinal);
-            Assert.DoesNotContain("simulated teardown fault", vm.ExitErrorText, StringComparison.Ordinal);
+            Assert.False(vm.IsExitCompleted);
+            Assert.True(vm.IsExplicitExitInProgress);
+            Assert.Contains("still in progress", vm.ExitStatusText, StringComparison.Ordinal);
+            Assert.Equal(0, fixture.Tray.DisposeCallCount);
+            Assert.True(fixture.Tray.IsIconRegistered);
+            Assert.Equal(0, fixture.ShutdownRaisedCount);
+
+            // While the original stop is still running, a request must join it, not start another.
+            Assert.False(await vm.RequestExitAsync("second request during timeout"));
+            Assert.Equal(1, fixture.Lifecycle.StopCallCount);
+            Assert.Equal(1, fixture.Lifecycle.MaxConcurrentStopCalls);
+
+            // The window cannot be closed or minimized while shutdown is still in progress.
+            Assert.Equal(WindowCloseAction.KeepRunning, vm.HandleWindowClosing());
         }
         finally
         {
-            TryDeleteDirectory(tempRoot);
+            // Let the detached operation finish so the test leaves no pending work behind.
+            neverReleased.TrySetResult();
         }
     }
 
     [Fact]
-    public async Task Exit_AfterFailure_CanBeRetried()
+    public async Task Exit_TimedOutStopCompletesLater_CompletesExitExactlyOnce()
     {
-        var tempRoot = NewTempRoot();
-        try
-        {
-            await using var host = await CreateHostAsync(tempRoot);
-            var attempts = 0;
-            var lifecycle = new ScriptedLifecycle(
-                () => ++attempts == 1
-                    ? throw new InvalidOperationException("transient fault")
-                    : Task.CompletedTask,
-                AppLifecycleState.Running);
-            var tray = new CountingTray();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var fixture = Fixture.Create(
+            AppLifecycleState.Running,
+            Gated(release.Task, StopNow),
+            exitStopTimeout: ShortTimeout);
+        var vm = fixture.ViewModel;
 
-            using var vm = new MainWindowViewModel(lifecycle, new NoopHealth(), host.EventBus, tray, host.Logger);
+        var shutdownSignal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        vm.ShutdownApplicationRequested += (_, _) => shutdownSignal.TrySetResult();
 
-            Assert.False(await vm.RequestExitAsync("first attempt"));
-            Assert.True(await vm.RequestExitAsync("retry"));
-            Assert.Equal(1, tray.DisposeCallCount);
-            Assert.Equal(AppLifecycleState.Stopped, lifecycle.CurrentState);
-        }
-        finally
-        {
-            TryDeleteDirectory(tempRoot);
-        }
+        Assert.False(await vm.RequestExitAsync("slow exit"));
+        Assert.Equal(0, fixture.ShutdownRaisedCount);
+
+        release.SetResult();
+        await shutdownSignal.Task.WaitAsync(WaitLimit);
+
+        Assert.True(vm.IsExitCompleted);
+        Assert.Equal(AppLifecycleState.Stopped, fixture.Lifecycle.CurrentState);
+        Assert.Equal(1, fixture.Tray.DisposeCallCount);
+        Assert.Equal(1, fixture.ShutdownRaisedCount);
+        Assert.Equal(string.Empty, vm.ExitStatusText);
+        Assert.Equal(1, fixture.Lifecycle.StopCallCount);
+    }
+
+    [Fact]
+    public async Task Exit_TimedOutStopFailsLater_IsReportedTruthfully_AndNotRetriedBlindly()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var fixture = Fixture.Create(
+            AppLifecycleState.Running,
+            Gated(release.Task, FailWhileStopping),
+            exitStopTimeout: ShortTimeout);
+        var vm = fixture.ViewModel;
+
+        Assert.False(await vm.RequestExitAsync("slow failing exit"));
+
+        var statusUpdated = WaitForStatusAsync(vm, text => text.Contains("restart AERON", StringComparison.Ordinal));
+        release.SetResult();
+        await statusUpdated;
+
+        Assert.False(vm.IsExitCompleted);
+        Assert.True(vm.IsExplicitExitInProgress);
+        Assert.Equal(0, fixture.ShutdownRaisedCount);
+        Assert.Equal(0, fixture.Tray.DisposeCallCount);
+
+        Assert.False(await vm.RequestExitAsync("retry after late failure"));
+        Assert.Equal(1, fixture.Lifecycle.StopCallCount);
+    }
+
+    [Fact]
+    public async Task Exit_RetryAfterGenuinelyRecoverableFailure_Succeeds()
+    {
+        var attempts = 0;
+        await using var fixture = Fixture.Create(
+            AppLifecycleState.Running,
+            lifecycle => ++attempts == 1 ? FailWhileRunning() : StopNow(lifecycle));
+        var vm = fixture.ViewModel;
+
+        Assert.False(await vm.RequestExitAsync("first attempt"));
+        Assert.Equal(AppLifecycleState.Running, fixture.Lifecycle.CurrentState);
+
+        Assert.True(await vm.RequestExitAsync("retry"));
+
+        Assert.Equal(2, fixture.Lifecycle.StopCallCount);
+        Assert.Equal(1, fixture.Tray.DisposeCallCount);
+        Assert.Equal(1, fixture.ShutdownRaisedCount);
+        Assert.Equal(AppLifecycleState.Stopped, fixture.Lifecycle.CurrentState);
+    }
+
+    [Fact]
+    public async Task TrayExit_UsesSameExitPath_AndTrayMinimizeNeverExits()
+    {
+        await using var fixture = Fixture.Create(AppLifecycleState.Running, StopNow);
+        var vm = fixture.ViewModel;
+        Assert.True(fixture.Tray.Initialize("AERON"));
+
+        fixture.Tray.RaiseMinimize();
+        Assert.Equal(1, fixture.HideToTrayCount);
+        Assert.Equal(0, fixture.ShutdownRaisedCount);
+        Assert.Equal(AppLifecycleState.Running, fixture.Lifecycle.CurrentState);
+
+        var shutdownSignal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        vm.ShutdownApplicationRequested += (_, _) => shutdownSignal.TrySetResult();
+
+        fixture.Tray.RaiseExit();
+        await shutdownSignal.Task.WaitAsync(WaitLimit);
+
+        Assert.Equal(AppLifecycleState.Stopped, fixture.Lifecycle.CurrentState);
+        Assert.Equal(1, fixture.Tray.DisposeCallCount);
+        Assert.Equal(1, fixture.ShutdownRaisedCount);
+    }
+
+    [Fact]
+    public async Task WindowClose_WhileExitInFlight_KeepsWindowOpen_AndNeverMinimizesOrCloses()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var fixture = Fixture.Create(AppLifecycleState.Running, Gated(release.Task, StopNow));
+        var vm = fixture.ViewModel;
+        Assert.True(vm.CloseToTray);
+
+        var exit = vm.RequestExitAsync("exit");
+
+        // Closing (X) during the exit must not hide to tray or let the window disappear.
+        Assert.Equal(WindowCloseAction.KeepRunning, vm.HandleWindowClosing());
+        Assert.Equal(0, fixture.HideToTrayCount);
+
+        release.SetResult();
+        Assert.True(await exit);
+        Assert.Equal(WindowCloseAction.AllowShutdown, vm.HandleWindowClosing());
+    }
+
+    [Fact]
+    public async Task Exit_WithCloseToTrayEnabled_DoesNotMinimizeToTray()
+    {
+        await using var fixture = Fixture.Create(AppLifecycleState.Running, StopNow);
+        var vm = fixture.ViewModel;
+        Assert.True(vm.CloseToTray);
+
+        Assert.True(await vm.RequestExitAsync("explicit exit with close-to-tray on"));
+
+        Assert.Equal(0, fixture.HideToTrayCount);
+        Assert.False(vm.IsHiddenToTray);
+        Assert.Equal(1, fixture.ShutdownRaisedCount);
     }
 }

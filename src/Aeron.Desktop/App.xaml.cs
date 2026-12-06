@@ -229,7 +229,14 @@ public partial class App : Application
 
         if (_host is not null)
         {
-            await _host.Lifecycle.StopAsync(reason).ConfigureAwait(false);
+            // A completed explicit exit has already stopped the lifecycle through
+            // RequestExitAsync. Do not issue a second stop operation in that case; the
+            // stop is only needed for the fatal-startup rollback path.
+            if (_host.Lifecycle.CurrentState != AppLifecycleState.Stopped)
+            {
+                await _host.Lifecycle.StopAsync(reason).ConfigureAwait(false);
+            }
+
             await _host.DisposeAsync().ConfigureAwait(false);
             _host = null;
         }

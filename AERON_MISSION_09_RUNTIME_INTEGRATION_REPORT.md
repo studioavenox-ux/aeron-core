@@ -1,82 +1,153 @@
-# AERON Mission 09 — Runtime Integration Report (partial, session 1)
+# AERON Mission 09 — Runtime Integration Report
 
-Status: **PARTIAL.** Only Priority A (Exit) has code changes. Priorities B–F and the APEX
-validation items are **not implemented in this session**. This report does not claim completion.
+Status: **Corrective task A0 (Priority A — explicit Exit) only.** Priorities B–F are **not started**
+and are out of scope for this PR. Nothing in this report claims physical Windows or APEX verification.
 
-## Environment and constraints (this session)
+## 1. Starting point and branch
 
-- Branch: `arena/29834a85-aeron-core` (fixed for this session). The requested
-  `arena/mission-09-runtime-integration` name cannot be used here; the current branch name is fixed.
-- Base for this branch: `2459109` (docs: D2-10 S0.3). `origin/main` is `fda9abc`
-  (Merge PR #13). Mission 08 is present on `origin/main`.
-- No .NET SDK is installed in this sandbox, and the network allowlist does not permit the SDK installer.
-  **The changes below were not compiled and the test suite was not run.**
-- No Windows host is available. No tray, window-manager, DPI, D: drive, or APEX validation was performed.
+- Correct starting mainline commit: **`fda9abc0aa15c4bc5d58b1bc8fecd1f847c7ae8d`** (`origin/main`,
+  Merge PR #13). Mission 08 is included in this commit.
+- The previous feature branch (`arena/29834a85-aeron-core`) was based on `2459109`, 79 commits behind
+  `main`, and did not contain the Mission 07/08 `ShellViewModel` composition.
+- **Branch decision.** The task asked for a new branch named `arena/mission-09-runtime-integration`.
+  This session is fixed to its branch (`arena/29834a85-aeron-core`), and the session rules do not allow
+  creating or pushing other branches. The corrective work is therefore on the existing branch, which is
+  reconciled with `main` by a **merge of `origin/main` into the branch** (history is not rewritten, and
+  no force-push is used). The resulting PR diff against `main` contains only the Exit correction.
+- Do **not** merge into `main`. The PR is for Owner review.
 
-## Priority A — Exit (code changed, UNVERIFIED by compiler and tests)
+## 2. Previous CI failure (run `47666300113`, commit `7fc1dee`)
 
-Root causes identified by inspection:
+Failed step: `Build solution (Release, warnings as errors)`. The build log could not be downloaded from
+this sandbox (the log storage host is outside the allowed network), so the root causes below are taken
+from the reported compiler diagnostics and verified against the source:
 
-1. `AsyncRelayCommand.ExecuteAsync` catches all exceptions and only logs them. A failed Exit therefore
-   produced no owner-visible feedback.
-2. `MainWindowViewModel.RequestExitAsync` removed the tray icon **before** lifecycle stop, with no
-   error handling and no timeout. If `StopAsync` threw or hung, the tray was gone, the window stayed,
-   and the process remained alive with no path back.
-3. `App.OnShutdownApplicationRequested` was an `async void` handler with no exception guard.
+| Diagnostic | Cause | Correction |
+| --- | --- | --- |
+| CS0103 `Path` / `Directory` not found | `System.IO` not in scope in `ExitShutdownTests.cs`; implicit usings are not relied on | Explicit `using System.IO;` (and `System`, `System.Threading`, `System.Threading.Tasks`) |
+| CS0246 `IOException` not found | Same missing `using System.IO;` | Same |
+| CS0067 three unused events | `CountingTray` implemented `OpenRequested`, `MinimizeToTrayRequested`, `ExitRequested` without raising them | Replaced with the shared `RecordingSystemTrayService` test double, which raises all three; the tray-Exit path is now exercised by a test |
 
-Changes:
+No warnings were suppressed (no `#pragma`, no `NoWarn`); `TreatWarningsAsErrors` is unchanged.
 
-- `src/Aeron.Desktop/ViewModels/MainWindowViewModel.cs`
-  - `RequestExitAsync` now returns `Task<bool>`.
-  - Lifecycle stop is bounded by `ExitStopTimeout` (15 s).
-  - The tray is removed only after lifecycle reaches `Stopped`.
-  - On failure or timeout: a redacted diagnostic is logged, `ExitErrorText` is set to a visible
-    message, the window is restored, the exit flag is reset, and retry is allowed. Exit is never
-    reported as successful.
-  - Duplicate requests are still idempotent.
-- `src/Aeron.Desktop/App.xaml.cs`
-  - Teardown is wrapped. A fault logs a critical diagnostic and exits with code 1 instead of leaving an
-    unobserved async-void exception.
-- `tests/Aeron.Desktop.Tests/ExitShutdownTests.cs` (new)
-  - Successful exit: tray removed, lifecycle `Stopped`, no minimize-to-tray, shutdown raised once.
-  - Duplicate requests: teardown runs exactly once.
-  - Failed stop: not reported as exited, tray kept, window restored, error text shown without the raw
-    exception message.
-  - Retry after failure succeeds.
+## 3. Root cause of the Exit defect (original Priority A analysis, still valid)
 
-Not yet covered: a real Windows process-exit integration test (process terminates after clean shutdown).
+1. `AsyncRelayCommand` catches every exception and only logs it, so a failed Exit gave the owner no feedback.
+2. The tray icon was removed **before** the lifecycle stopped, with no error handling. A failing or hanging
+   stop left the window open, no tray icon, and a process with no visible path back.
+3. The window-close path allowed the window to close as soon as an explicit exit had *started*, even if the
+   stop had not completed. That could remove the only visible surface of a shutdown still in progress.
 
-## Priority B — Maximize / full-screen — NOT IMPLEMENTED
+## 4. Timeout and single-operation design (corrected)
 
-## Priority C — D:\AERON data relocation and migration — NOT IMPLEMENTED
+The previous version used `Task.WhenAny` with a 15 s timeout and then permitted a retry. A timed-out
+`Task.WhenAny` does **not** cancel `StopAsync`, so a retry could overlap a stop still running.
 
-## Priority D — API & Providers, provider abstractions — NOT IMPLEMENTED
+`IAppLifecycle.StopAsync` accepts no `CancellationToken`, so **cancellation is not invented**. The design is:
 
-## Priority E — Agent Centre and registry — NOT IMPLEMENTED
+- **One outstanding stop per attempt.** `RequestExitAsync` creates at most one `StopAsync` operation.
+  A request made while a stop is outstanding (in flight, or finished but not yet applied) **joins** it:
+  it reports "still in progress" and returns `false` immediately; it never starts another stop.
+- **Timeout does not cancel.** When the wait exceeds `DefaultExitStopTimeout` (15 s; injectable for tests),
+  the caller reports "Shutdown is still in progress. AERON has not exited yet…", keeps the tray icon, keeps
+  the window visible, and attaches an observer to the operation.
+- **Late completion is observed exactly once.**
+  - Late success: lifecycle is `Stopped` → the exit completes once (tray removed, shutdown raised).
+  - Late failure: the exception is logged (redacted via the logger) and a truthful status is shown.
+  The outcome is applied once per operation (`_appliedStop` guard), so duplicate observers are harmless.
+- **Retry only from a safe state.** Retry is permitted only when the failed stop left the lifecycle in
+  `Running`. The real `AppLifecycleCoordinator` moves to `Stopping` before it can fail, and
+  `Stopping → Stopping` is illegal, so in production a stop that has begun **cannot be retried**; the
+  window stays open and says so ("restart AERON to complete shutdown"). This is a limitation of the current
+  lifecycle contract and is documented here, not worked around.
+- **Window cannot vanish mid-exit.** `HandleWindowClosing` returns `KeepRunning` while an exit has started and
+  not completed; `MainWindow.OnClosing` cancels the close for `KeepRunning` and for `MinimizeToTray`, and
+  allows the close only when `IsExitCompleted` is true.
+- **Tray removal** happens only after `Stopped`. A failed or timed-out exit never removes the tray icon.
+- Public surface: `RequestExitAsync` returns `Task<bool>` (true only when this call observed a completed
+  shutdown); `IsExplicitExitInProgress`, `IsExitCompleted`, and `ExitStatusText` report the truth.
 
-## Priority F — Assistant Workspace integration — NOT IMPLEMENTED
+## 5. Teardown sequence (verified by code inspection)
 
-## Blocked by Owner authorization
+Explicit exit, in order:
 
-- Owner enrollment is required before agent registration and permission changes (per the mission).
-- Credential vault is blocked by an unresolved security policy (decision register D2-05/D2-06). API
-  credential persistence cannot be enabled until that is resolved.
+1. `RequestExitAsync` (Exit button, tray Exit, or close with CloseToTray off) sets the exit state under a lock.
+2. `IAppLifecycle.StopAsync` runs once → `Stopping` → shutdown hooks → `Stopped` (journal written).
+3. On success: tray icon removed → `ShutdownApplicationRequested` raised.
+4. `App.OnShutdownApplicationRequested` closes the main window. `MainWindow.OnClosing` now sees
+   `IsExitCompleted` and allows the close.
+5. `App.TeardownAsync`: disposes `MainWindowViewModel`, `ShellViewModel`, `SecurityViewModel`, the tray
+   (idempotent), the single-instance handle; then **skips `StopAsync` because the lifecycle is already
+   `Stopped`** (previously a second, no-op stop was issued); then `_host.DisposeAsync()`.
+6. `Shutdown(0)` is dispatched; WPF exits.
 
-## Blocked by unresolved security policy
+Known remaining double call: `AppLifecycleCoordinator.DisposeAsync` calls `StopAsync`, which returns
+immediately when already `Stopped`. It is a no-op and was left unchanged to keep the coordinator untouched.
 
-- Credential persistence for providers (see above).
-- Rollback resistance for the audit checkpoint (D2-07).
+The Mission 07/08 `ShellViewModel` composition and `MainWindow` shell wiring are preserved; the exit
+path still routes through `MainWindowViewModel.RequestExitAsync` (ShellViewModel's `RequestClose` and
+`ExitApplicationCommand` both call it).
 
-## Not verified
+## 6. Files changed (this PR, relative to `origin/main`)
 
-- Everything in this report: no build, no tests, no physical Windows or APEX run.
-- Visual screenshots: not produced.
-- Windows x64 Release artifact: not produced.
+- `src/Aeron.Desktop/ViewModels/MainWindowViewModel.cs` — single-operation exit, timeout observation,
+  retry gating, `KeepRunning` close decision, `IsExitCompleted`, `ExitStatusText`, optional timeout parameter.
+- `src/Aeron.Desktop/MainWindow.xaml.cs` — `OnClosing` gated on `HandleWindowClosing` and `IsExitCompleted`.
+- `src/Aeron.Desktop/App.xaml.cs` — guarded async-void teardown; no second lifecycle stop after a completed exit.
+- `tests/Aeron.Desktop.Tests/ExitShutdownTests.cs` — rewritten regression suite (see §7).
+- `AERON_MISSION_09_RUNTIME_INTEGRATION_REPORT.md` — this report.
 
-## Next steps
+## 7. Tests added (Priority A)
 
-1. Run `dotnet build Aeron.sln -c Release` and `dotnet test` on a machine with the .NET 10 SDK, then fix any
-   compile or analyzer issues in the Priority A changes (TreatWarningsAsErrors is enabled).
-2. Validate Exit on Windows: tray icon removed, process exits, and a forced fault shows the error and keeps
-   the window.
-3. Plan Priorities B–F as separate, reviewable milestones.
+`ExitShutdownTests` (9 required scenarios plus tray and close-path cases):
+
+1. Successful exit — tray removed, lifecycle `Stopped`, shutdown raised once, `CloseToTray` enabled.
+2. Duplicate requests — second/third requests return `false` without a second stop; `MaxConcurrentStopCalls == 1`.
+3. StopAsync throwing while `Running` — not reported as exited; tray kept; window kept; raw exception text not shown.
+4. StopAsync throwing leaving `Stopping` — retry blocked, no second stop, window kept (`KeepRunning`).
+5. StopAsync timing out — reports "still in progress", tray kept, no exit claimed, duplicate joins without a new stop.
+6. Timed-out stop completing later — exit completes exactly once after the late success.
+7. Timed-out stop failing later — truthful status, no shutdown, no blind retry.
+8. Retry after a genuinely recoverable failure (`Running`) — second attempt succeeds, tray removed once.
+9. Exit with CloseToTray enabled — no minimize to tray; close authorized only after completion.
+Additional: tray Exit uses the same path and tray minimize never exits; window close during an in-flight exit is kept open.
+
+Existing `DesktopTests` exit and close assertions are unchanged and must still pass.
+
+## 8. Test and build results
+
+- **Local (this sandbox):** no .NET SDK is installed and the network allowlist blocks the SDK installer, so
+  `dotnet build` and `dotnet test` were **not run locally**.
+- Local static checks that do run here, both passing:
+  - `python3 tools/check-csharp-balance.py src tests` → passed (148 files).
+  - `python3 tools/verify-xaml-resources.py` → passed (16 files, 426 references).
+- Repository hygiene (`scripts/verify-repo-hygiene.ps1`) requires PowerShell, which is not installed here;
+  reviewed manually: no secret-shaped strings, no `#pragma warning disable`, no tracked forbidden binaries.
+- **Authoritative:** GitHub Windows CI (`AERON Windows CI`, `ci-windows.yml`), which runs the Release build
+  with `-warnaserror`, all five test assemblies, the architecture tests, the XAML and C# structure checks, and
+  the win-x64 publish.
+
+**CI results:** see §9 (filled in only from the actual CI run).
+
+## 9. Actual Windows CI run
+
+_To be filled from the workflow run for the pushed commit. Not claimed until observed._
+
+## 10. Not verified / remaining physical Windows verification
+
+- **Not verified:** the build and tests in this exact commit until §9 is filled from a green CI run.
+- **Not verified:** actual process termination. No integration test proves the process exits; the tests are
+  unit tests with a lifecycle double. The mission's "process exits after clean shutdown" requirement remains open.
+- **Not verified:** tray icon removal on real Windows, the real window close behaviour, and the 15-second
+  timeout under real lifecycle hooks.
+- **Not verified:** APEX hardware behaviour and any physical installation.
+- **Not produced:** a new production artifact. Per the task, no artifact is published while CI is not green.
+
+## 11. Blocked and out of scope
+
+- Priorities B (maximize / full-screen), C (D:\AERON migration), D (providers), E (agents), F (assistant
+  integration): **not started** by instruction.
+- Owner enrollment and the credential-vault policy (decision register D2-05/D2-06) still block provider
+  credentials and agent registration.
+- A cancellable lifecycle stop, and a recoverable post-`Stopping` state, would be needed before a stuck
+  shutdown can be retried safely. That is an `IAppLifecycle` contract change and is deliberately not made here.
