@@ -220,32 +220,30 @@ function Convert-ToBoundedInt {
 # and PowerShell maps it to exit code 1, which is indistinguishable from a
 # failed assertion. Validating here means EVERY invalid invocation exits 2:
 # the script could not perform its function.
-function Test-ParameterContract {
-    $problems = [System.Collections.Generic.List[string]]::new()
+function Add-ParameterProblems {
+    param([System.Collections.Generic.List[string]]$Problems)
 
     if ([string]::IsNullOrWhiteSpace($ExecutablePath)) {
-        $problems.Add('-ExecutablePath must be a non-empty path to the published Aeron.Desktop.exe.')
+        $Problems.Add('-ExecutablePath must be a non-empty path to the published Aeron.Desktop.exe.')
     }
     if ([string]::IsNullOrWhiteSpace($RequiredRuntimeName)) {
-        $problems.Add('-RequiredRuntimeName must not be empty.')
+        $Problems.Add('-RequiredRuntimeName must not be empty.')
     }
     if ([string]::IsNullOrWhiteSpace($RequiredRuntimeVersionPrefix)) {
-        $problems.Add('-RequiredRuntimeVersionPrefix must not be empty.')
+        $Problems.Add('-RequiredRuntimeVersionPrefix must not be empty.')
     }
     if ([string]::IsNullOrWhiteSpace($ProcessName)) {
-        $problems.Add('-ProcessName must not be empty.')
+        $Problems.Add('-ProcessName must not be empty.')
     }
     if ([string]::IsNullOrWhiteSpace($StateDirectoryName)) {
-        $problems.Add('-StateDirectoryName must not be empty.')
+        $Problems.Add('-StateDirectoryName must not be empty.')
     }
 
-    $null = Convert-ToBoundedInt -Value $HideRestoreCycles -Min 0 -Max 50 -Name 'HideRestoreCycles' -Problems $problems
-    $null = Convert-ToBoundedInt -Value $StartupSettleSeconds -Min 2 -Max 60 -Name 'StartupSettleSeconds' -Problems $problems
-    $null = Convert-ToBoundedInt -Value $CloseSettleSeconds -Min 1 -Max 30 -Name 'CloseSettleSeconds' -Problems $problems
-    $null = Convert-ToBoundedInt -Value $OperatorExitWaitSeconds -Min 0 -Max 900 -Name 'OperatorExitWaitSeconds' -Problems $problems
-    $null = Convert-ToBoundedInt -Value $MinimumOsBuild -Min 0 -Max 65535 -Name 'MinimumOsBuild' -Problems $problems
-
-    return $problems
+    $null = Convert-ToBoundedInt -Value $HideRestoreCycles -Min 0 -Max 50 -Name 'HideRestoreCycles' -Problems $Problems
+    $null = Convert-ToBoundedInt -Value $StartupSettleSeconds -Min 2 -Max 60 -Name 'StartupSettleSeconds' -Problems $Problems
+    $null = Convert-ToBoundedInt -Value $CloseSettleSeconds -Min 1 -Max 30 -Name 'CloseSettleSeconds' -Problems $Problems
+    $null = Convert-ToBoundedInt -Value $OperatorExitWaitSeconds -Min 0 -Max 900 -Name 'OperatorExitWaitSeconds' -Problems $Problems
+    $null = Convert-ToBoundedInt -Value $MinimumOsBuild -Min 0 -Max 65535 -Name 'MinimumOsBuild' -Problems $Problems
 }
 
 function Write-Line {
@@ -518,7 +516,8 @@ try {
     # Parameter and mode validation. An invalid invocation is a usage problem:
     # the script could not perform its function, so it exits 2.
     # -----------------------------------------------------------------------
-    $parameterProblems = Test-ParameterContract
+    $parameterProblems = [System.Collections.Generic.List[string]]::new()
+    Add-ParameterProblems -Problems $parameterProblems
     if ($parameterProblems.Count -gt 0) {
         Write-Host "FATAL: the invocation is invalid."
         foreach ($problem in $parameterProblems) { Write-Host "  INVALID PARAMETER: $problem" }
