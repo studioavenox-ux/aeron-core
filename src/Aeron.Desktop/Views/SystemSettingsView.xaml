@@ -16,10 +16,10 @@
             <TextBlock Text="Configuration, storage, and platform. Only settings that AERON can genuinely persist are editable; everything else is shown with the reason it is read-only."
                        Style="{StaticResource AeronBodyStyle}" />
 
-            <Grid Margin="0,20,0,0">
+            <Grid Margin="0,15,0,0">
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Margin="0,0,10,0">
@@ -61,7 +61,7 @@
 
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="180" />
+                                    <ColumnDefinition Width="Auto" MaxWidth="190" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="Start minimised to tray" Style="{StaticResource AeronCaptionStyle}" />
@@ -83,7 +83,7 @@
                                     <DataTemplate DataType="{x:Type vm:ContextPanelItemViewModel}">
                                         <Grid Margin="0,0,0,8">
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="200" />
+                                                <ColumnDefinition Width="Auto" MaxWidth="210" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
                                             <TextBlock Grid.Column="0" Text="{Binding Label}" Style="{StaticResource AeronCaptionStyle}" />
@@ -111,7 +111,7 @@
 
                                 <Grid Margin="0,0,0,6">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="Auto" MaxWidth="140" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="Minimum level" Style="{StaticResource AeronCaptionStyle}" />
@@ -120,7 +120,7 @@
 
                                 <Grid Margin="0,0,0,6">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="Auto" MaxWidth="140" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="File size" Style="{StaticResource AeronCaptionStyle}" />
@@ -129,7 +129,7 @@
 
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="Auto" MaxWidth="140" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="Retention" Style="{StaticResource AeronCaptionStyle}" />
@@ -144,7 +144,7 @@
 
                                 <Grid Margin="0,0,0,6">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="Auto" MaxWidth="140" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="Mode" Style="{StaticResource AeronCaptionStyle}" />
@@ -153,7 +153,7 @@
 
                                 <Grid Margin="0,0,0,6">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="Auto" MaxWidth="140" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="State" Style="{StaticResource AeronCaptionStyle}" />
@@ -162,7 +162,7 @@
 
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="Auto" MaxWidth="140" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="Persistence" Style="{StaticResource AeronCaptionStyle}" />
@@ -178,7 +178,7 @@
                 </StackPanel>
 
                 <!-- Right column: storage and platform -->
-                <StackPanel Grid.Column="1" Width="360">
+                <StackPanel Grid.Column="1" Margin="10,0,0,0">
 
                     <Border Style="{StaticResource AeronCardBorderStyle}">
                         <StackPanel>

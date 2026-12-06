@@ -7,14 +7,16 @@
              SnapsToDevicePixels="True"
              TextOptions.TextFormattingMode="Display">
 
-    <Grid>
+    <Grid x:Name="ShellRoot"
+          SizeChanged="OnShellSizeChanged">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
         <!-- ============================ Navigation rail ============================ -->
-        <Border Grid.Column="0"
+        <Border x:Name="NavRail"
+                Grid.Column="0"
                 Width="{StaticResource AeronNavRailWidth}"
                 Background="{StaticResource AeronSurfaceBaseBrush}"
                 BorderBrush="{StaticResource AeronOutlineVariantBrush}"
@@ -104,7 +106,9 @@
                                             <TextBlock Grid.Column="1"
                                                        Text="{Binding Title}"
                                                        Style="{StaticResource AeronNavLabelStyle}"
-                                                       VerticalAlignment="Center" />
+                                                       VerticalAlignment="Center"
+                                                       TextWrapping="NoWrap"
+                                                       TextTrimming="CharacterEllipsis" />
                                         </Grid>
                                     </Button>
                                 </DataTemplate>
@@ -153,7 +157,9 @@
                                             <TextBlock Grid.Column="1"
                                                        Text="{Binding Title}"
                                                        Style="{StaticResource AeronNavLabelStyle}"
-                                                       VerticalAlignment="Center" />
+                                                       VerticalAlignment="Center"
+                                                       TextWrapping="NoWrap"
+                                                       TextTrimming="CharacterEllipsis" />
                                         </Grid>
                                     </Button>
                                 </DataTemplate>
@@ -221,7 +227,16 @@
 
                     <!-- Screen identity -->
                     <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                        <TextBlock Text="{Binding ScreenTitle}" Style="{StaticResource AeronHeadingStyle}" />
+                        <!-- The title keeps one line and trims rather than wrapping
+                             into the command bar or painting past its column. -->
+                        <TextBlock Text="{Binding ScreenTitle}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource AeronHeadingStyle}">
+                                    <Setter Property="TextWrapping" Value="NoWrap" />
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                         <TextBlock Text="{Binding ScreenSubtitle}"
                                    Style="{StaticResource AeronCaptionStyle}"
                                    Margin="0,1,0,0"
@@ -229,7 +244,11 @@
                     </StackPanel>
 
                     <!-- Live state pills -->
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
+                    <StackPanel x:Name="StatusPills"
+                                Grid.Column="1"
+                                Orientation="Horizontal"
+                                VerticalAlignment="Center"
+                                Margin="0,0,14,0">
                         <Border DataContext="{Binding RuntimePill}"
                                 Style="{StaticResource AeronStatusPillStyle}"
                                 Margin="0,0,8,0"
@@ -338,7 +357,8 @@
                             VerticalContentAlignment="Stretch" />
 
             <!-- Contextual intelligence panel -->
-            <Border Grid.Row="1"
+            <Border x:Name="ContextPanel"
+                    Grid.Row="1"
                     Grid.Column="1"
                     Width="{StaticResource AeronContextPanelWidth}"
                     Background="{StaticResource AeronSurfaceBaseBrush}"
@@ -438,8 +458,15 @@
                                    FontFamily="{StaticResource AeronFontMono}"
                                    VerticalAlignment="Center" />
                         <TextBlock Text="  ·  © 2026 Avenox Studio — All Rights Reserved"
-                                   Style="{StaticResource AeronCaptionStyle}"
-                                   VerticalAlignment="Center" />
+                                   VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource AeronCaptionStyle}">
+                                    <Setter Property="TextWrapping" Value="NoWrap" />
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                    <Setter Property="MaxWidth" Value="300" />
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                     </StackPanel>
                 </Grid>
             </Border>

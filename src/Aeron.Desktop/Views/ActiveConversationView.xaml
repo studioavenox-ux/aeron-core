@@ -16,7 +16,8 @@
             <TextBlock Text="{Binding Headline}" Style="{StaticResource AeronDisplayTitleStyle}" />
             <TextBlock Text="{Binding Explanation}" Style="{StaticResource AeronBodyStyle}" Margin="0,8,0,0" />
 
-            <!-- Transcript -->
+            <!-- Transcript. The transcript and the empty state are driven by one
+                 fact, the number of turns, so they can never both be on screen. -->
             <Border Style="{StaticResource AeronCardBorderStyle}" Margin="0,20,0,0" MinHeight="220">
                 <StackPanel>
                     <Grid>
@@ -31,7 +32,10 @@
                                    VerticalAlignment="Center" />
                     </Grid>
 
-                    <ItemsControl ItemsSource="{Binding Transcript}" Focusable="False">
+                    <ItemsControl x:Name="TranscriptList"
+                                  ItemsSource="{Binding Transcript}"
+                                  Focusable="False"
+                                  Visibility="{Binding ShowsTranscript, Converter={StaticResource AeronBoolToVisibility}}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:ConversationTurnViewModel}">
                                 <Border Style="{StaticResource AeronDataRowStyle}" Padding="0,10">
@@ -44,9 +48,11 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
 
-                    <controls:AeronEmptyState Title="No transcript"
-                                              Message="AERON has no connected inference provider and no conversation store. No turn has been received, and none has been recorded."
-                                              Tone="{Binding StateTone}" />
+                    <controls:AeronEmptyState x:Name="TranscriptEmptyState"
+                                              Title="{Binding EmptyStateTitle}"
+                                              Message="{Binding EmptyStateMessage}"
+                                              Tone="{Binding StateTone}"
+                                              Visibility="{Binding ShowsEmptyState, Converter={StaticResource AeronBoolToVisibility}}" />
                 </StackPanel>
             </Border>
 

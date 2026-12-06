@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using Aeron.Contracts;
 
 namespace Aeron.Desktop.ViewModels;
@@ -38,6 +39,8 @@ public sealed class AssistantWorkspaceViewModel : ScreenViewModelBase
     private string _composerDisabledReason =
         "Sending is unavailable: no inference provider is registered, so a message could not be answered.";
     private string _composerText = string.Empty;
+    private string _composerStatusText = string.Empty;
+    private bool _canSendMessage;
 
     public AssistantWorkspaceViewModel(
         IAppLifecycle lifecycle,
@@ -78,10 +81,34 @@ public sealed class AssistantWorkspaceViewModel : ScreenViewModelBase
                 _navigate(key);
             }
         });
+
+        // Sending is a command, not a dead button. The command is always executable so
+        // that an attempt always produces a truthful outcome: the message is either
+        // refused with a stated reason, or it is never claimed to have been sent.
+        // The Send control itself is disabled by the live provider state, which is
+        // what stops the attempt in the first place.
+        SendCommand = new RelayCommand(AttemptSend);
+
+        // The conversation list and its empty state are two views of the same fact.
+        Conversations.CollectionChanged += OnConversationsChanged;
     }
 
     /// <summary>Navigates to another AERON screen. Parameter is an <see cref="AeronScreenKey"/>.</summary>
     public RelayCommand NavigateCommand { get; }
+
+    /// <summary>
+    /// Sends the composer draft to the connected inference provider.
+    /// <para>
+    /// AERON registers no inference transport, so this command can never deliver a
+    /// message. It refuses explicitly instead: the draft is preserved, and the
+    /// status line states plainly that nothing was sent and why. A send is never
+    /// reported as a success that did not happen.
+    /// </para>
+    /// </summary>
+    public RelayCommand SendCommand { get; }
+
+    /// <summary>True when the conversation list has nothing to show.</summary>
+    public bool ShowsConversationEmpty => Conversations.Count == 0;
 
     /// <summary>Live capability rows, each backed by a verifiable repository fact.</summary>
     public ObservableCollection<CapabilityRowViewModel> Capabilities { get; }
@@ -185,11 +212,25 @@ public sealed class AssistantWorkspaceViewModel : ScreenViewModelBase
         set => SetProperty(ref _composerText, value);
     }
 
+    /// <summary>The outcome of the last send attempt.</summary>
+    public string ComposerStatusText
+    {
+        get => _composerStatusText;
+        private set => SetProperty(ref _composerStatusText, value);
+    }
+
     /// <summary>
     /// A message can only be sent when an inference provider is actually connected.
-    /// It never is in this build, so the composer stays disabled.
+    /// It never is in this build, so the composer and the Send control stay disabled.
+    /// The value follows the live provider state rather than being hard-coded, so the
+    /// moment a provider is registered the composer and the Send button come alive
+    /// with it.
     /// </summary>
-    public bool CanSendMessage => _aiStatus().IsConnected;
+    public bool CanSendMessage
+    {
+        get => _canSendMessage;
+        private set => SetProperty(ref _canSendMessage, value);
+    }
 
     public override Task RefreshAsync(CancellationToken cancellationToken = default)
     {
@@ -217,6 +258,10 @@ public sealed class AssistantWorkspaceViewModel : ScreenViewModelBase
             ComposerDisabledReason = ai.IsConnected
                 ? string.Empty
                 : "Sending is unavailable: " + ai.Detail;
+            ComposerStatusText = string.Empty;
+
+            // The composer and the Send button follow the live provider state.
+            CanSendMessage = ai.IsConnected;
 
             var memory = _memoryStatus();
             MemoryText = memory.State;
@@ -337,5 +382,31 @@ public sealed class AssistantWorkspaceViewModel : ScreenViewModelBase
             "Read the redacted, hash-chained audit trail.",
             AeronScreenKey.Activity,
             _navigate));
+    }
+
+    private void OnConversationsChanged(object? sender, NotifyCollectionChangedEventArgs e) =>
+        OnPropertyChanged(nameof(ShowsConversationEmpty));
+
+    /// <summary>
+    /// The outcome of a send attempt. Nothing is ever reported as delivered unless
+    /// a transport really carried it, and AERON registers no transport, so the
+    /// attempt is always refused. The draft is kept so no typed message is lost.
+    /// </summary>
+    private void AttemptSend()
+    {
+        var draft = ComposerText?.Trim() ?? string.Empty;
+
+        if (draft.Length == 0)
+        {
+            ComposerStatusText = "Nothing was sent: the message was empty.";
+            return;
+        }
+
+        // The refusal is explicit and the draft survives. A message that cannot be
+        // delivered must never be silently dropped, and a refused message must
+        // never be reported as a successful handoff.
+        ComposerStatusText =
+            "Nothing was sent: AERON has no inference transport registered, so the message " +
+            "could not be delivered. Your draft has been kept.";
     }
 }
