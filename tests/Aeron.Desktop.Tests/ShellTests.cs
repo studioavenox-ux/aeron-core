@@ -1,6 +1,6 @@
 using System.IO;
 using Aeron.Contracts;
-using aeron.Core;
+using Aeron.Core;
 using Aeron.Desktop.ViewModels;
 using Aeron.Infrastructure;
 using Xunit;
