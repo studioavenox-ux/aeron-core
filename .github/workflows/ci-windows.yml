@@ -225,3 +225,13 @@ jobs:
           name: aeron-mission-07-screenshots
           path: artifacts/screenshots/**/*.png
           retention-days: 14
+
+      - name: Verify the Mission 07 screen renders
+        if: always() && hashFiles('artifacts/screenshots/**/*.png') != ''
+        shell: pwsh
+        run: |
+          python tools/summarize-screenshots.py --directory artifacts/screenshots
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "The Mission 07 screen renders failed the visual sanity check."
+            exit 1
+          }
