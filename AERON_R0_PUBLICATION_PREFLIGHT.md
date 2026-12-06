@@ -8,6 +8,18 @@ commit, whose parent is `ff16d1b2f84736c1b1620fd01935446a8f81cdae`
 **Preflight date:** 2026-12-05
 **Mission status:** ✅ Preflight complete · ⛔ **Nothing published — awaiting explicit Owner authorisation**
 
+> ### ⚠️ STATUS UPDATE — 2026-12-06 — PUBLICATION HAS NOW EXECUTED
+>
+> The Owner authorised publication after this preflight was written. `arena/r0-integration`
+> is **now published** at `111cc65b0692f9d76f296fd598e18ca02a0e7aec` and the required check
+> **`AERON Windows CI`** (run `47542385079`) is **green at 225 passed / 0 failed, 17/17 steps**.
+>
+> **Read [`AERON_R0_PUBLICATION_REPORT.md`](AERON_R0_PUBLICATION_REPORT.md) for the
+> authoritative post-publication state.** The statements below that say "no CI run",
+> "awaiting authorisation", "cannot be satisfied" or "not executed" were true when this
+> preflight was written and are **superseded** by the publication report. The preflight is
+> retained unchanged as the pre-publication record and for its executed-command evidence.
+
 ---
 
 ## 0. Scope, authorisation state and what this document is
