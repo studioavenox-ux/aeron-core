@@ -16,6 +16,8 @@
 | **Local Persistence** | SQLite (`Microsoft.Data.Sqlite`, WAL mode, `foreign_keys=ON`, SHA-256 checksum-verified transactional migrations) isolated under `%LOCALAPPDATA%\Aeron\data` |
 | **Designation** | Private repository policy · Proprietary — All Rights Reserved, Avenox Studio |
 
+> **Core-engine language note (`PROPOSED` — not implemented).** Eligible future AERON Core-engine responsibilities default to Rust under [`ADR-RUST-CORE-HYBRID`](ADR-RUST-CORE-HYBRID.md). WPF, .NET 10 LTS, Windows integration, desktop lifecycle, and M2 security remain C#/.NET. This note transfers no existing C# component or confirmed decision; each future Rust module requires its own design approval.
+
 ---
 
 ## 2. Measurable Performance Targets (Empirically Verified on `APEX`)
@@ -43,6 +45,8 @@ Modules are introduced solely in the milestone that implements them, preserving 
 4. **`Aeron.Core` (`net10.0`, M1 → expanded M4/M7):** Deterministic `AppLifecycleCoordinator`, root cancellation, `CoreEventBus`, `FoundationHealthService`, and composition root in M1; expanded in M4/M7 with `AeronCoreCoordinator`, `ControlledEvolutionManager` (`U-1`), `AdaptiveModeManager` (`U-2`), `DynamicPrioritizer` (`U-3`), `AdaptiveScheduler` (`U-4`), and `NotificationBroker` (`U-5`).
 5. **`Aeron.Desktop` (`net10.0-windows`, WPF `WinExe`, M1 → expanded M4/M8/M9/M10):** `SingleInstanceManager` (user-scoped `Mutex` + current-user-ACL `NamedPipe`), Win32 `SystemTrayService` (`Shell_NotifyIconW`), stable dark theme, and MVVM views (zero direct SQLite or raw network coupling).
 6. **Future Milestone Modules (`PROPOSED`):** `Aeron.Platform.Windows` (DPAPI/Credential Manager vault, native Windows 11 toast & audio adapters), `Aeron.Gateway` (M3 remote-only OmniRoute `CLIENT_API` integration), `Aeron.Memory` (M5 contextual memory `U-7`), `Aeron.Agents` (M6 AERON-owned multi-agent engine & message bus `U-6`), and `Aeron.Execution` (M7 compiled v1 tool runner — zero skill scripts).
+
+> **Core-engine placement note (`PROPOSED` — not implemented).** `Aeron.Core` remains the managed composition and lifecycle host. New eligible Core-engine domain logic defaults to Rust behind the versioned C ABI defined by [`ADR-RUST-CORE-HYBRID`](ADR-RUST-CORE-HYBRID.md), subject to per-module design approval. The M4/M7 managed components listed in item 4 above are unchanged by this note.
 
 ---
 
