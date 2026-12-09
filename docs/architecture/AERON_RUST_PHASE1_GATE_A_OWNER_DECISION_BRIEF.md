@@ -1,8 +1,10 @@
 # AERON Rust Phase 1 — Gate-A Owner Decision Brief
 
-> **Status: `PROPOSED — AWAITING OWNER DECISION`.**
+> **Status: `DECISIONS RECORDED — 2026-12-09` / `GATE-A DESIGN APPROVAL NOT GRANTED` / `IMPLEMENTATION NOT AUTHORIZED`.**
 >
-> This brief supports Mission 11 review of the corrected design pack. It does not approve any option, amend the authoritative M2 register, appoint a reviewer, authorize implementation, or enable a production capability.
+> This brief supported Mission 11 review of the corrected design pack. Mission 15 (2026-12-09) recorded the Owner's selections for all thirteen Gate-A `RUST-OD` decisions in §6.
+>
+> **Recording a selection does not grant a gate.** Twelve of the thirteen selections are partial in scope (scope, direction, policy, targets, criteria, or semantics only); `RUST-OD-04` remains open with no toolchain selected; and no engineering or security reviewer is appointed. Gate-A design approval is **not** granted. No implementation is authorized. No option was approved by an existing authoritative record before 2026-12-09, and this brief still does not amend the authoritative M2 register, appoint a reviewer, authorize implementation, or enable a production capability.
 >
 > - **Prepared:** 2026-12-07 (UTC)
 > - **Companion design:** [`AERON_RUST_PHASE1_DESIGN_COMPLETION_PACK.md`](AERON_RUST_PHASE1_DESIGN_COMPLETION_PACK.md)
@@ -23,7 +25,7 @@ Status labels in this brief:
 | `APPROVED BY EXISTING RECORD` | Already resolved in an authoritative record; not re-decided here |
 | `DEFERRED TO LATER GATE` | Not required for Phase 1 design approval because the affected capability is excluded |
 
-No `RUST-OD` entry is approved by an existing authoritative record. D2-10 remains `UNRESOLVED` in the M2 register. The scoped native-diagnostics proposal below does not resolve the broader D2-10 policy.
+No `RUST-OD` entry was approved by an existing authoritative record before 2026-12-09. On 2026-12-09 the Owner recorded a selection for each of the thirteen Gate-A decisions (see §6); those selections are partial by scope and do not constitute Gate-A design approval. The `AWAITING OWNER DECISION` label above is retained as historical status vocabulary, and no `RUST-OD` row ever used the `APPROVED BY EXISTING RECORD` label. D2-10 remains `UNRESOLVED` in the M2 register. The scoped native-diagnostics proposal in §3 does not resolve the broader D2-10 policy.
 
 Gate labels:
 
@@ -34,21 +36,21 @@ Gate labels:
 
 ## 2. Decision summary
 
-| ID | Status | Earliest gate | Recommended direction |
+| ID | Recorded status (2026-12-09) | Earliest gate | Engineering recommendation (not the Owner's choice — see §6) |
 |---|---|---|---|
-| `RUST-OD-01` | `AWAITING OWNER DECISION` | A/B | Approve corrected foundation scope at A; defer implementation authorization to B |
-| `RUST-OD-02` | `AWAITING OWNER DECISION` | B | Approve minimal BLUEPRINT reconciliation before implementation |
-| `RUST-OD-03` | `AWAITING OWNER DECISION` | A | Approve corrected 16-export ABI and echo-only Phase 1 dispatch |
-| `RUST-OD-04` | `AWAITING OWNER DECISION` | A/B | Provisionally select the proposed pin; require exact runner verification before B |
-| `RUST-OD-05` | `AWAITING OWNER DECISION` | A/B/C | Approve static-CRT/one-DLL policy; require PE evidence before B/C |
-| `RUST-OD-06` | `AWAITING OWNER DECISION` | A/C | Approve signed manifest/catalog and Authenticode trust policy; operational evidence at C |
-| `RUST-OD-07` | `AWAITING OWNER DECISION` | A/B/C | Approve supply-chain policy; pin tooling at B; attach evidence at C |
-| `RUST-OD-08` | `AWAITING OWNER DECISION` | A | Owner appoints a named engineering reviewer |
-| `RUST-OD-09` | `AWAITING OWNER DECISION` | A/C | Owner appoints a named independent security reviewer; final sign-off at C |
-| `RUST-OD-10` | `AWAITING OWNER DECISION` | A | Approve or replace the coherent §9.5 budget set |
-| `RUST-OD-11` | `AWAITING OWNER DECISION` | A | Approve `Faulted`/resource-retention semantics for unresolved native shutdown |
-| `RUST-OD-12` | `AWAITING OWNER DECISION` | A/C | Approve Phase 1 evidence matrix at A; release requirements at C |
-| `RUST-OD-14` | `AWAITING OWNER DECISION` | A/C | Approve scoped native-diagnostics policy; leave broader D2-10 open |
+| `RUST-OD-01` | `APPROVED — SCOPE ONLY` | A/B | Approve corrected foundation scope at A; defer implementation authorization to B |
+| `RUST-OD-02` | `APPROVED — DIRECTION ONLY` | B | Approve minimal BLUEPRINT reconciliation before implementation |
+| `RUST-OD-03` | `APPROVED — CONDITIONAL DESIGN BASELINE` | A | Approve corrected 16-export ABI and echo-only Phase 1 dispatch |
+| `RUST-OD-04` | `DEFERRED — OPEN (NO TOOLCHAIN SELECTED)` | A/B | Provisionally select the proposed pin; require exact runner verification before B |
+| `RUST-OD-05` | `APPROVED — PACKAGING POLICY` | A/B/C | Approve static-CRT/one-DLL policy; require PE evidence before B/C |
+| `RUST-OD-06` | `APPROVED — SIGNING POLICY` | A/C | Approve signed manifest/catalog and Authenticode trust policy; operational evidence at C |
+| `RUST-OD-07` | `APPROVED — SUPPLY-CHAIN POLICY` | A/B/C | Approve supply-chain policy; pin tooling at B; attach evidence at C |
+| `RUST-OD-08` | `APPROVED — APPOINTMENT CRITERIA ONLY` | A | Owner appoints a named engineering reviewer |
+| `RUST-OD-09` | `APPROVED — APPOINTMENT CRITERIA ONLY` | A/C | Owner appoints a named independent security reviewer; final sign-off at C |
+| `RUST-OD-10` | `APPROVED — PERFORMANCE TARGETS` | A | Approve or replace the coherent §9.5 budget set |
+| `RUST-OD-11` | `APPROVED — LIFECYCLE SEMANTICS` | A | Approve `Faulted`/resource-retention semantics for unresolved native shutdown |
+| `RUST-OD-12` | `APPROVED — ACCEPTANCE MATRIX` | A/C | Approve Phase 1 evidence matrix at A; release requirements at C |
+| `RUST-OD-14` | `APPROVED — SCOPED DIAGNOSTICS SUBSET` | A/C | Approve scoped native-diagnostics policy; leave broader D2-10 open |
 
 `RUST-OD-13` (DocumentChunker parity) and `RUST-OD-15` (D2-11 memory/persistence) are deferred and are not Gate-A approvals.
 
@@ -87,7 +89,7 @@ A for scope; B for implementation authorization.
 
 **7. Status**
 
-`PROPOSED — AWAITING OWNER DECISION`.
+`APPROVED — SCOPE ONLY` — **Option A**, recorded 2026-12-09. Foundation scope approved as design only; implementation authorization expressly reserved for a separate dated Gate-B record. Scope, conditions, and authorization status: §6.
 
 ---
 
@@ -123,7 +125,7 @@ B for the actual documentation change; proposal review at A.
 
 **7. Status**
 
-`PROPOSED — AWAITING OWNER DECISION`. `BLUEPRINT.md` remains unchanged.
+`APPROVED — DIRECTION ONLY` — **Option A**, recorded 2026-12-09. Narrow additive §1/§3 reconciliation authorized in principle. The exact diff requires separate Owner review before any write; `BLUEPRINT.md` remains unmodified. Scope and conditions: §6.
 
 ---
 
@@ -170,7 +172,7 @@ A.
 
 **7. Status**
 
-`PROPOSED — AWAITING OWNER DECISION`.
+`APPROVED — CONDITIONAL DESIGN BASELINE` — **Option A**, recorded 2026-12-09. The 16-export ABI is an approved design baseline, conditional on engineering and security reviewer sign-off and compiled conformance evidence. No implementation authorized. Conditions: §6.
 
 ---
 
@@ -208,7 +210,7 @@ A for provisional selection; B for exact verification.
 
 **7. Status**
 
-`PROPOSED — AWAITING OWNER DECISION`. No toolchain compatibility is claimed without build evidence.
+`DEFERRED — OPEN` — **Option D** (defer), recorded 2026-12-09. No toolchain selected and no version assumed. Runner identity, `rustc`/Cargo proof, MSVC 14.44.35211 and SDK 10.0.26100.0 installation evidence remain pending. Conditions: §6.
 
 ---
 
@@ -245,7 +247,7 @@ A policy; B/C evidence.
 
 **7. Status**
 
-`PROPOSED — AWAITING OWNER DECISION`.
+`APPROVED — PACKAGING POLICY` — **Option A**, recorded 2026-12-09. Static MSVC CRT, one first-party DLL, zero non-system dependencies, reviewed system-DLL allowlist. PE and clean-VM evidence remain pending. Conditions: §6.
 
 ---
 
@@ -282,7 +284,7 @@ A policy; C operational evidence.
 
 **7. Status**
 
-`PROPOSED — AWAITING OWNER DECISION`.
+`APPROVED — SIGNING POLICY` — **Option A**, recorded 2026-12-09. Signed manifest/catalog plus Authenticode against an Owner-approved publisher. The publisher and certificate custodian remain unnamed; no signing operation has been performed. Conditions: §6.
 
 ---
 
@@ -319,7 +321,7 @@ A policy; B tool pins; C artifacts.
 
 **7. Status**
 
-`PROPOSED — AWAITING OWNER DECISION`.
+`APPROVED — SUPPLY-CHAIN POLICY` — **Option A**, recorded 2026-12-09. Committed lockfile, no floating git dependencies, pinned audit/deny/SBOM tooling, exceptions with expiry, build provenance. Exact tool versions remain unselected. Conditions: §6.
 
 ---
 
@@ -356,7 +358,7 @@ A.
 
 **7. Status**
 
-`PROPOSED — AWAITING OWNER DECISION`. No reviewer is appointed by this brief.
+`APPROVED — APPOINTMENT CRITERIA ONLY` — **Option C**, recorded 2026-12-09. Appointment criteria, scope, qualifications, and independence rules approved. **No reviewer is appointed.** Conditions: §6.
 
 ---
 
@@ -394,7 +396,7 @@ A appointment/design review; C final sign-off.
 
 **7. Status**
 
-`PROPOSED — AWAITING OWNER DECISION`. No reviewer is appointed by this brief.
+`APPROVED — APPOINTMENT CRITERIA ONLY` — **Option C**, recorded 2026-12-09. Independent security reviewer criteria approved, including Gate-A review and Gate-C sign-off. **No reviewer is appointed.** Conditions: §6.
 
 ---
 
@@ -432,7 +434,7 @@ A.
 
 **7. Status**
 
-`PROPOSED — AWAITING OWNER DECISION`.
+`APPROVED — PERFORMANCE TARGETS` — **Option A**, recorded 2026-12-09. The §9.5 budget set is approved as targets. No baseline has been measured; these are approved targets, not verified performance results. Conditions: §6.
 
 ---
 
@@ -467,7 +469,7 @@ A.
 
 **7. Status**
 
-`PROPOSED — AWAITING OWNER DECISION`. No runtime lifecycle behavior was changed.
+`APPROVED — LIFECYCLE SEMANTICS` — **Option A**, recorded 2026-12-09. `Faulted` semantics approved as design requirements, not implemented behavior. Coordinator/host changes require separate implementation authorization. Conditions: §6.
 
 ---
 
@@ -504,7 +506,7 @@ A for Phase 1 evidence; C for release.
 
 **7. Status**
 
-`PROPOSED — AWAITING OWNER DECISION`.
+`APPROVED — ACCEPTANCE MATRIX` — **Option A**, recorded 2026-12-09. The §12.3 Phase 1 evidence matrix is approved; production-release requirements are deferred to Gate C. No evidence group is thereby completed. Conditions: §6.
 
 ---
 
@@ -540,7 +542,7 @@ A for native subset; C for broader policy when vault/state capabilities ship.
 
 **7. Status**
 
-`PROPOSED — AWAITING OWNER DECISION`.
+`APPROVED — SCOPED DIAGNOSTICS SUBSET` — **Option A**, recorded 2026-12-09. Scoped native-diagnostics subset approved. `D2-10` itself remains `UNRESOLVED` and the M2 register is unamended. Conditions: §6.
 
 ## 4. D2-10 implications
 
@@ -566,24 +568,26 @@ Those remain governed by the authoritative M2 register and later Owner decisions
 
 ## 6. Owner decision record template
 
-No row below is completed. The Owner must record decisions explicitly; silence is not approval.
+Filled by Mission 15 from the Mission 14 Owner decision session. **A recorded selection is not a full approval:** the scope column states exactly what was approved and what remains conditional. Silence is not approval, and no row authorizes implementation.
 
-| Decision ID | Owner-selected option or required change | Approval date | approving record/reference | Gate released | Conditions/evidence still required |
-|---|---|---|---|---|---|
-| `RUST-OD-01` |  |  |  |  |  |
-| `RUST-OD-02` |  |  |  |  |  |
-| `RUST-OD-03` |  |  |  |  |  |
-| `RUST-OD-04` |  |  |  |  |  |
-| `RUST-OD-05` |  |  |  |  |  |
-| `RUST-OD-06` |  |  |  |  |  |
-| `RUST-OD-07` |  |  |  |  |  |
-| `RUST-OD-08` |  |  |  |  |  |
-| `RUST-OD-09` |  |  |  |  |  |
-| `RUST-OD-10` |  |  |  |  |  |
-| `RUST-OD-11` |  |  |  |  |  |
-| `RUST-OD-12` |  |  |  |  |  |
-| `RUST-OD-14` |  |  |  |  |  |
+| Decision ID | Owner option | Approval scope (what was actually approved) | Date | Gate affected | Remaining conditions and evidence | Authorization status |
+|---|---|---|---|---|---|---|
+| `RUST-OD-01` | **A** | Phase 1 foundation scope approved as design: 16 exports, Windows x64 C ABI, foundation echo/schema 1 only, secure loader, bounded diagnostics, lifecycle integration, CI/packaging groundwork, no production feature migration | 2026-12-09 | A (scope); B (implementation) | Implementation authorization requires a separate dated Gate-B record; named reviewers remain required pre-approval evidence under `RUST-OD-08`/`09` | **No implementation authorized** |
+| `RUST-OD-02` | **A** | Narrow reconciliation approved in principle, limited to additive §1/§3 notes on future eligible Core-engine language placement; WPF, .NET 10, Windows integration, desktop lifecycle, M2 security, and existing C# components preserved | 2026-12-09 | A (review); B (application) | Exact diff requires separate Owner review before any write; `BLUEPRINT.md` remains byte-identical to its starting version | No BLUEPRINT change applied |
+| `RUST-OD-03` | **A** | 16-export ABI approved as the Phase 1 design baseline: `operation_kind`/`operation_schema_version`, echo/schema 1 only, no blocking wait or error-object exports, deterministic failure outputs, symbol preflight plus CI/signed exact export table, status-plus-state shutdown polling, worker join before child destruction | 2026-12-09 | A | Engineering and security reviewer sign-off; compiled conformance evidence; 96-byte layout and exact 16-symbol PE table verification | Design baseline only; no implementation |
+| `RUST-OD-04` | **D** | **No toolchain selected.** The Owner deferred the decision; no pin and no version is assumed | 2026-12-09 | A/B | Runner image identity, `rustc`/Cargo version proof, MSVC 14.44.35211 and Windows SDK 10.0.26100.0 installation evidence | Open — nothing assumed |
+| `RUST-OD-05` | **A** | Static MSVC CRT (`+crt-static`), one first-party DLL, no non-system dependent DLLs, reviewed system-DLL/API-set allowlist, `panic = unwind` retained | 2026-12-09 | A (policy); B/C (evidence) | PE import/export evidence; dependency closure and manifest; clean Windows 11 x64 load without developer tools | Policy only; no packaging evidence exists |
+| `RUST-OD-06` | **A** | Signed manifest/catalog of approved artifact hashes plus Authenticode verification of the interop assembly, Rust DLL, and every non-system dependency against an Owner-approved publisher; test-only trust isolated by build configuration | 2026-12-09 | A (policy); C (operations) | **Publisher and certificate custodian remain unnamed**; catalog schema, custody, rotation/revocation and update procedure; negative tests | Policy only; no signing performed |
+| `RUST-OD-07` | **A** | Committed lockfile, no floating git dependencies, pinned `cargo audit`/`cargo deny`/SBOM tooling, transitive inventory, reviewed exceptions with expiry, recorded build provenance | 2026-12-09 | A (policy); B (pins); C (artifacts) | Exact tool versions, SBOM schema, retention period, and exception approver to be selected before implementation | Policy only |
+| `RUST-OD-08` | **C** | Engineering reviewer appointment **criteria only**: scope covering the corrected ABI, loader, lifecycle, CI and toolchain; qualifications; independence rules; required review record | 2026-12-09 | A | **No reviewer appointed.** Named reviewer, dated review record covering F-01–F-12, and no unresolved critical/high engineering finding | No appointment exists |
+| `RUST-OD-09` | **C** | Independent security reviewer appointment **criteria only**: in-process trust boundary, loader trust, scoped D2-10 diagnostics, dependency and crash posture, plus Gate-C sign-off | 2026-12-09 | A (appointment/review); C (sign-off) | **No reviewer appointed.** Named reviewer, threat-model/loader/diagnostics review, explicit acceptance that in-process Rust is not an OS sandbox | No appointment exists |
+| `RUST-OD-10` | **A** | §9.5 budget set approved as targets: FFI p50 ≤1 ms / p95 ≤2 ms / p99 ≤5 ms; native-terminal→managed continuation p95 ≤20 ms; authority-change→native-cancellation p95 ≤50 ms as a distinct interval; cancellation ack ≤2 s; native grace ≤3 s; managed hook ≤4.5 s; ≥20% migration benefit gate; ≤5% memory regression | 2026-12-09 | A | **Approved targets, not verified results.** No baseline measured; hardware, method, and distribution reporting still required | No measurement exists |
+| `RUST-OD-11` | **A** | `Faulted` lifecycle semantics approved as design requirements: no clean-stopped claim, remaining hooks skipped by default, unresolved handles/DLL/security/logger retained until process exit, no forced free or dynamic unload | 2026-12-09 | A | Coordinator/host changes, shutdown-hook contracts, and the nine acceptance tests require separate implementation authorization | Design only; current runtime code unchanged |
+| `RUST-OD-12` | **A** | §12.3 twelve-group Phase 1 evidence matrix approved as the acceptance standard; production-release requirements deferred to Gate C | 2026-12-09 | A (matrix); C (release) | **No evidence group is completed.** All twelve require an authorized build | No evidence exists |
+| `RUST-OD-14` | **A** | Scoped native-diagnostics subset approved: fixed structural fields only, no native free-text or error-message channel, structural exclusion of vault/secret/payload/private-path/provider/panic data, `RedactionFilter` secondary only, canary evidence required | 2026-12-09 | A (subset); C (broader policy) | **`D2-10` remains `UNRESOLVED`.** Vault/state-file ACL hardening and key fingerprints remain open; the M2 register is unamended | Design only; D2-10 unresolved |
+
+**Session record:** Owner decision session held 2026-12-09 (Mission 14); selections published by Mission 15. Twelve selections are partial as described above; `RUST-OD-04` is deferred and open. Gate-A design approval is **not** granted. Rust Phase 1 implementation is **not** authorized. No reviewer is appointed. `D2-10` and `D2-11` remain `UNRESOLVED`. `BLUEPRINT.md` is unchanged.
 
 ## 7. Final boundary statement
 
-This brief prepares decisions; it does not make them. Mission 11 remains design-only. No Rust/C# implementation, project, test, workflow, runtime behavior, memory/persistence capability, Owner authentication, tool activation, commit, push, or PR is authorized by this document.
+This brief recorded the Owner's Gate-A selections on 2026-12-09 (Mission 15). Recording a selection is not a gate grant: Gate-A design approval remains **not granted** and this document authorizes no implementation. No Rust/C# implementation, project, test, workflow, runtime behavior, memory/persistence capability, Owner authentication, tool activation, BLUEPRINT change, M2 register amendment, or reviewer appointment is authorized by this document. `RUST-OD-13` and `RUST-OD-15` remain deferred; `D2-10` and `D2-11` remain `UNRESOLVED`.
