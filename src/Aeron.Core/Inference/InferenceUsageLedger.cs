@@ -133,6 +133,7 @@ public interface IInferenceUsageLedger
 {
     bool TryReserve(
         string reservationId,
+        FreeModelRoute route,
         ProviderQuotaPool pool,
         long maximumTokens,
         DateTimeOffset reservedAtUtc);
@@ -162,11 +163,13 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
 
     public bool TryReserve(
         string reservationId,
+        FreeModelRoute route,
         ProviderQuotaPool pool,
         long maximumTokens,
         DateTimeOffset reservedAtUtc)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reservationId);
+        ArgumentNullException.ThrowIfNull(route);
         ArgumentNullException.ThrowIfNull(pool);
 
         if (maximumTokens <= 0)
@@ -176,7 +179,17 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
 
         EnsureUtc(reservedAtUtc, nameof(reservedAtUtc));
 
-        if (pool.EvidenceStatus != CatalogEvidenceStatus.Current)
+        if (!StringComparer.OrdinalIgnoreCase.Equals(route.QuotaPoolId, pool.PoolId))
+        {
+            throw new ArgumentException("Route and quota pool IDs do not match.", nameof(pool));
+        }
+
+        if (route.ApprovalStatus != FreeRouteApprovalStatus.ApprovedZeroCost ||
+            route.ConnectionState != ProviderRouteConnectionState.Connected ||
+            route.EvidenceStatus != CatalogEvidenceStatus.Current ||
+            route.EvidenceReviewedAtUtc > reservedAtUtc ||
+            pool.EvidenceStatus != CatalogEvidenceStatus.Current ||
+            pool.EvidenceReviewedAtUtc > reservedAtUtc)
         {
             return false;
         }
@@ -256,7 +269,12 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
 
             _reservations.Add(
                 reservationId,
-                new Reservation(pool.PoolId, maximumTokens, reservedAtUtc));
+                new Reservation(
+                    route.ProviderId,
+                    route.ModelId,
+                    pool.PoolId,
+                    maximumTokens,
+                    reservedAtUtc));
             return true;
         }
     }
@@ -275,9 +293,12 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
                 throw new InvalidOperationException($"Reservation '{reservationId}' does not exist.");
             }
 
-            if (!StringComparer.OrdinalIgnoreCase.Equals(reservation.PoolId, attempt.QuotaPoolId))
+            if (!StringComparer.OrdinalIgnoreCase.Equals(reservation.PoolId, attempt.QuotaPoolId) ||
+                !StringComparer.OrdinalIgnoreCase.Equals(reservation.ProviderId, attempt.ProviderId) ||
+                !StringComparer.OrdinalIgnoreCase.Equals(reservation.ModelId, attempt.ModelId))
             {
-                throw new InvalidOperationException("Attempt quota pool does not match its reservation.");
+                throw new InvalidOperationException(
+                    "Provider attempt identity does not match its reserved route and quota pool.");
             }
 
             var attemptKey = new AttemptKey(attempt.ProviderId, attempt.AttemptId);
@@ -387,7 +408,9 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
         }
 
         var cutoff = nowUtc.AddMinutes(-1);
-        attempts.RemoveAll(attempt => attempt.OccurredAtUtc < cutoff || attempt.OccurredAtUtc > nowUtc);
+        // Future-dated provider timestamps are retained conservatively rather than allowing
+        // clock skew to make a recent request disappear from rate-limit accounting.
+        attempts.RemoveAll(attempt => attempt.OccurredAtUtc < cutoff);
         return attempts;
     }
 
@@ -422,7 +445,12 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
         }
     }
 
-    private sealed record Reservation(string PoolId, long MaximumTokens, DateTimeOffset ReservedAtUtc);
+    private sealed record Reservation(
+        string ProviderId,
+        string ModelId,
+        string PoolId,
+        long MaximumTokens,
+        DateTimeOffset ReservedAtUtc);
 
     private sealed class MonthlyState
     {
