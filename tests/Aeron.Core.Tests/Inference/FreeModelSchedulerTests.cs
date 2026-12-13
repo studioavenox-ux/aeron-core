@@ -333,6 +333,227 @@ public sealed class FreeModelSchedulerTests
         Assert.Equal(30, ledger.GetSnapshot("pool", completed).SuccessfulTokens);
     }
 
+    [Fact]
+    public void Ledger_SeparatesOperationCategoriesAndPreservesProcessLifetimeAcrossMonthRollover()
+    {
+        var pool = NewPool("pool", monthlyLimit: 10_000);
+        var ledger = new InMemoryInferenceUsageLedger();
+        var clock = new TestClock(BaselineUtc);
+        var scheduler = NewScheduler([pool], [NewRoute("provider", "model", "pool")], clock, ledger);
+
+        var retrieval = scheduler.TrySelect(
+            Requirements(operationCategory: InferenceOperationCategory.Retrieval),
+            "retrieval-request");
+        Assert.True(retrieval.IsSuccess);
+        ledger.CompleteReservation(
+            retrieval.Selection!.ReservationId,
+            NewAttempt(
+                "provider", "model", "pool", "retrieval-attempt", BaselineUtc, true,
+                new ProviderReportedTokenUsage(8, 2),
+                InferenceOperationCategory.Retrieval));
+
+        var generation = scheduler.TrySelect(Requirements(), "generation-request");
+        Assert.True(generation.IsSuccess);
+        ledger.CompleteReservation(
+            generation.Selection!.ReservationId,
+            NewAttempt(
+                "provider", "model", "pool", "generation-attempt", BaselineUtc.AddSeconds(1), true,
+                new ProviderReportedTokenUsage(10, 5)));
+
+        var december = ledger.GetSnapshot("pool", BaselineUtc);
+        Assert.Equal(15, december.SuccessfulTokens);
+        Assert.Equal(
+            10,
+            december.OperationBreakdown.Single(x =>
+                x.OperationCategory == InferenceOperationCategory.Retrieval).SuccessfulTokens);
+        Assert.Equal(15, december.ProcessLifetimeSuccessfulGenerationTokens);
+
+        clock.UtcNow = new DateTimeOffset(2027, 1, 1, 0, 0, 1, TimeSpan.Zero);
+        var january = ledger.GetSnapshot("pool", clock.UtcNow);
+
+        Assert.Equal(0, january.SuccessfulTokens);
+        Assert.Equal(15, january.ProcessLifetimeSuccessfulGenerationTokens);
+        Assert.True(january.MonthlySnapshotAvailable);
+
+        var nextGeneration = scheduler.TrySelect(Requirements(), "january-generation");
+        Assert.True(nextGeneration.IsSuccess);
+        ledger.CompleteReservation(
+            nextGeneration.Selection!.ReservationId,
+            NewAttempt(
+                "provider", "model", "pool", "january-attempt", clock.UtcNow, true,
+                new ProviderReportedTokenUsage(2, 3)));
+
+        var updatedJanuary = ledger.GetSnapshot("pool", clock.UtcNow);
+        Assert.Equal(5, updatedJanuary.SuccessfulTokens);
+        Assert.Equal(20, updatedJanuary.ProcessLifetimeSuccessfulGenerationTokens);
+    }
+
+    [Fact]
+    public void Ledger_RejectsAttemptWithOperationCategoryDifferentFromReservation()
+    {
+        var pool = NewPool("pool");
+        var ledger = new InMemoryInferenceUsageLedger();
+        var clock = new TestClock(BaselineUtc);
+        var scheduler = NewScheduler([pool], [NewRoute("provider", "model", "pool")], clock, ledger);
+
+        var selected = scheduler.TrySelect(
+            Requirements(operationCategory: InferenceOperationCategory.Reranking),
+            "rerank-request");
+        Assert.True(selected.IsSuccess);
+
+        var wrongCategory = NewAttempt(
+            "provider", "model", "pool", "attempt-1", BaselineUtc, true,
+            new ProviderReportedTokenUsage(5, 5),
+            InferenceOperationCategory.Generation);
+
+        Assert.Throws<InvalidOperationException>(() =>
+            ledger.CompleteReservation(selected.Selection!.ReservationId, wrongCategory));
+        Assert.Equal(100, ledger.GetSnapshot("pool", BaselineUtc).ReservedTokens);
+    }
+
+    [Fact]
+    public void Ledger_BoundsActiveReservationsGloballyAndPerProvider()
+    {
+        var pool = NewPool("pool", monthlyLimit: null);
+        var ledger = new InMemoryInferenceUsageLedger();
+
+        for (var index = 0; index < InMemoryInferenceUsageLedger.MaximumActiveReservations; index++)
+        {
+            var route = NewRoute($"provider-{index}", "model", "pool");
+            Assert.True(ledger.TryReserve(
+                $"global-{index}", route, pool, 1, InferenceOperationCategory.Generation, BaselineUtc));
+        }
+
+        Assert.False(ledger.TryReserve(
+            "global-overflow",
+            NewRoute("provider-overflow", "model", "pool"),
+            pool,
+            1,
+            InferenceOperationCategory.Generation,
+            BaselineUtc));
+
+        var providerLedger = new InMemoryInferenceUsageLedger();
+        var sameProviderRoute = NewRoute("same-provider", "model", "pool");
+        for (var index = 0; index < InferenceUsageLedgerProviderLimit; index++)
+        {
+            Assert.True(providerLedger.TryReserve(
+                $"provider-{index}",
+                sameProviderRoute,
+                pool,
+                1,
+                InferenceOperationCategory.Generation,
+                BaselineUtc));
+        }
+
+        Assert.False(providerLedger.TryReserve(
+            "provider-overflow",
+            sameProviderRoute,
+            pool,
+            1,
+            InferenceOperationCategory.Generation,
+            BaselineUtc));
+    }
+
+    [Fact]
+    public void Ledger_BoundsRollingRateHistoryAndFailsClosedAtCapacity()
+    {
+        var pool = NewPool(
+            "pool",
+            monthlyLimit: null,
+            requestsPerMinute: 100_000);
+        var ledger = new InMemoryInferenceUsageLedger();
+        var route = NewRoute("provider", "model", "pool");
+
+        for (var index = 0; index < InMemoryInferenceUsageLedger.MaximumRateSamplesPerPool; index++)
+        {
+            var at = BaselineUtc.AddMilliseconds(index);
+            var reservationId = $"rate-reservation-{index}";
+            Assert.True(ledger.TryReserve(
+                reservationId,
+                route,
+                pool,
+                1,
+                InferenceOperationCategory.Generation,
+                at));
+            Assert.Equal(
+                UsageCompletionResult.Recorded,
+                ledger.CompleteReservation(
+                    reservationId,
+                    NewAttempt(
+                        "provider",
+                        "model",
+                        "pool",
+                        $"rate-attempt-{index}",
+                        at,
+                        true,
+                        new ProviderReportedTokenUsage(1, 1))));
+        }
+
+        Assert.False(ledger.TryReserve(
+            "rate-overflow",
+            route,
+            pool,
+            1,
+            InferenceOperationCategory.Generation,
+            BaselineUtc.AddSeconds(1)));
+    }
+
+    [Fact]
+    public void Ledger_DeduplicatesAttemptsWithinBoundedTenMinuteRetryWindow()
+    {
+        var pool = NewPool("pool", monthlyLimit: null);
+        var ledger = new InMemoryInferenceUsageLedger();
+        var clock = new TestClock(BaselineUtc);
+        var scheduler = NewScheduler([pool], [NewRoute("provider", "model", "pool")], clock, ledger);
+        var attempt = NewAttempt(
+            "provider", "model", "pool", "stable-attempt-id", BaselineUtc, true,
+            new ProviderReportedTokenUsage(5, 5));
+
+        var first = scheduler.TrySelect(Requirements(), "first-request");
+        Assert.True(first.IsSuccess);
+        Assert.Equal(
+            UsageCompletionResult.Recorded,
+            ledger.CompleteReservation(first.Selection!.ReservationId, attempt));
+
+        clock.UtcNow = BaselineUtc.AddMinutes(9);
+        var retry = scheduler.TrySelect(Requirements(), "retry-request");
+        Assert.True(retry.IsSuccess);
+        Assert.Equal(
+            UsageCompletionResult.Duplicate,
+            ledger.CompleteReservation(retry.Selection!.ReservationId, attempt));
+        Assert.Equal(10, ledger.GetSnapshot("pool", clock.UtcNow).ProcessLifetimeSuccessfulGenerationTokens);
+
+        clock.UtcNow = BaselineUtc.AddMinutes(11);
+        var outsideWindow = scheduler.TrySelect(Requirements(), "outside-window-request");
+        Assert.True(outsideWindow.IsSuccess);
+        Assert.Equal(
+            UsageCompletionResult.Recorded,
+            ledger.CompleteReservation(outsideWindow.Selection!.ReservationId, attempt));
+        Assert.Equal(20, ledger.GetSnapshot("pool", clock.UtcNow).ProcessLifetimeSuccessfulGenerationTokens);
+    }
+
+    [Fact]
+    public void Catalog_RejectsPoolAndIdentifierCountsAboveHardBounds()
+    {
+        var tooManyPools = Enumerable.Range(0, FreeRouteCatalog.MaximumQuotaPools + 1)
+            .Select(index => NewPool($"pool-{index}"))
+            .ToArray();
+        var route = NewRoute("provider", "model", "pool-0");
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new FreeRouteCatalog("too-many", BaselineUtc, tooManyPools, [route]));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new ProviderQuotaPool(
+                new string('p', ProviderQuotaPool.MaximumIdentifierLength + 1),
+                100,
+                null,
+                null,
+                null,
+                CatalogEvidenceStatus.Current,
+                BaselineUtc));
+    }
+
     private static FreeModelScheduler NewScheduler(
         IEnumerable<ProviderQuotaPool> pools,
         IEnumerable<FreeModelRoute> routes,
@@ -381,8 +602,14 @@ public sealed class FreeModelSchedulerTests
             evidence,
             BaselineUtc.AddDays(-1));
 
-    private static InferenceTaskRequirements Requirements(long maximumTokens = 100) =>
-        new([InferenceCapability.GeneralChat], requiredContextTokens: 1024, maximumReservationTokens: maximumTokens);
+    private static InferenceTaskRequirements Requirements(
+        long maximumTokens = 100,
+        InferenceOperationCategory operationCategory = InferenceOperationCategory.Generation) =>
+        new(
+            [InferenceCapability.GeneralChat],
+            requiredContextTokens: 1024,
+            maximumReservationTokens: maximumTokens,
+            operationCategory: operationCategory);
 
     private static ProviderInferenceAttempt NewAttempt(
         string providerId,
@@ -391,8 +618,11 @@ public sealed class FreeModelSchedulerTests
         string attemptId,
         DateTimeOffset occurredAtUtc,
         bool isSuccessful,
-        ProviderReportedTokenUsage? usage) =>
-        new(providerId, modelId, poolId, attemptId, occurredAtUtc, isSuccessful, usage);
+        ProviderReportedTokenUsage? usage,
+        InferenceOperationCategory operationCategory = InferenceOperationCategory.Generation) =>
+        new(providerId, modelId, poolId, attemptId, occurredAtUtc, isSuccessful, usage, operationCategory);
+
+    private const int InferenceUsageLedgerProviderLimit = 32;
 
     private sealed class TestClock(DateTimeOffset initialUtc) : IClock
     {
