@@ -72,7 +72,8 @@ public sealed class FreeModelSchedulerTests
             NewRoute("provider", "model-a", "shared-pool"),
             NewRoute("provider", "model-b", "shared-pool", priority: 1)
         };
-        var scheduler = NewScheduler([pool], routes, new TestClock(BaselineUtc));
+        var ledger = new InMemoryInferenceUsageLedger();
+        var scheduler = NewScheduler([pool], routes, new TestClock(BaselineUtc), ledger);
 
         var first = scheduler.TrySelect(Requirements(maximumTokens: 60), "request-1");
         var second = scheduler.TrySelect(Requirements(maximumTokens: 50), "request-2");
@@ -80,7 +81,7 @@ public sealed class FreeModelSchedulerTests
         Assert.True(first.IsSuccess);
         Assert.False(second.IsSuccess);
         Assert.Equal(FreeRouteSelectionFailureReason.QuotaOrRateLimitUnavailable, second.FailureReason);
-        Assert.Equal(60, scheduler.UsageLedgerSnapshot("shared-pool", BaselineUtc).ReservedTokens);
+        Assert.Equal(60, ledger.GetSnapshot("shared-pool", BaselineUtc).ReservedTokens);
     }
 
     [Fact]
@@ -89,7 +90,7 @@ public sealed class FreeModelSchedulerTests
         var pool = NewPool("pool", monthlyLimit: 1000);
         var ledger = new InMemoryInferenceUsageLedger();
         var clock = new TestClock(BaselineUtc);
-        var scheduler = NewScheduler([pool], [NewRoute("provider", "model", "pool")], clock);
+        var scheduler = NewScheduler([pool], [NewRoute("provider", "model", "pool")], clock, ledger);
 
         var failedSelection = scheduler.TrySelect(Requirements(), "failed-request");
         Assert.True(failedSelection.IsSuccess);
@@ -144,7 +145,7 @@ public sealed class FreeModelSchedulerTests
         var pool = NewPool("pool", monthlyLimit: 1000);
         var ledger = new InMemoryInferenceUsageLedger();
         var clock = new TestClock(BaselineUtc);
-        var scheduler = NewScheduler([pool], [NewRoute("provider", "model", "pool")], clock);
+        var scheduler = NewScheduler([pool], [NewRoute("provider", "model", "pool")], clock, ledger);
 
         var selection = scheduler.TrySelect(Requirements(), "request-1");
         Assert.True(selection.IsSuccess);
@@ -173,7 +174,7 @@ public sealed class FreeModelSchedulerTests
             maxConcurrent: 1);
         var ledger = new InMemoryInferenceUsageLedger();
         var clock = new TestClock(BaselineUtc);
-        var scheduler = NewScheduler([pool], [NewRoute("provider", "model", "pool")], clock);
+        var scheduler = NewScheduler([pool], [NewRoute("provider", "model", "pool")], clock, ledger);
 
         var first = scheduler.TrySelect(Requirements(maximumTokens: 80), "request-1");
         var blockedWhileReserved = scheduler.TrySelect(Requirements(maximumTokens: 10), "request-2");
@@ -207,7 +208,7 @@ public sealed class FreeModelSchedulerTests
         var pool = NewPool("pool", monthlyLimit: 1000);
         var ledger = new InMemoryInferenceUsageLedger();
         var clock = new TestClock(BaselineUtc);
-        var scheduler = NewScheduler([pool], [NewRoute("provider", "model", "pool")], clock);
+        var scheduler = NewScheduler([pool], [NewRoute("provider", "model", "pool")], clock, ledger);
 
         var first = scheduler.TrySelect(Requirements(), "request-1");
         Assert.True(first.IsSuccess);
@@ -240,7 +241,7 @@ public sealed class FreeModelSchedulerTests
     {
         var pool = NewPool("pool", monthlyLimit: 100);
         var ledger = new InMemoryInferenceUsageLedger();
-        var scheduler = NewScheduler([pool], [NewRoute("provider", "model", "pool")], new TestClock(BaselineUtc));
+        var scheduler = NewScheduler([pool], [NewRoute("provider", "model", "pool")], new TestClock(BaselineUtc), ledger);
 
         var first = scheduler.TrySelect(Requirements(maximumTokens: 80), "request-1");
         Assert.True(first.IsSuccess);
@@ -275,7 +276,7 @@ public sealed class FreeModelSchedulerTests
         var pool = NewPool("pool", monthlyLimit: 1000);
         var ledger = new InMemoryInferenceUsageLedger();
         var clock = new TestClock(start);
-        var scheduler = NewScheduler([pool], [NewRoute("provider", "model", "pool")], clock);
+        var scheduler = NewScheduler([pool], [NewRoute("provider", "model", "pool")], clock, ledger);
 
         var selection = scheduler.TrySelect(Requirements(), "request-1");
         Assert.True(selection.IsSuccess);
