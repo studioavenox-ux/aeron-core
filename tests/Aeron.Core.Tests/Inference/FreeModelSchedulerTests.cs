@@ -254,6 +254,43 @@ public sealed class FreeModelSchedulerTests
     }
 
     [Fact]
+    public void Ledger_RejectsCompletionFromAProviderOrModelDifferentFromTheReservedRoute()
+    {
+        var pool = NewPool("pool", monthlyLimit: 1000);
+        var ledger = new InMemoryInferenceUsageLedger();
+        var clock = new TestClock(BaselineUtc);
+        var scheduler = NewScheduler([pool], [NewRoute("provider", "model", "pool")], clock, ledger);
+
+        var selection = scheduler.TrySelect(Requirements(), "request-1");
+        Assert.True(selection.IsSuccess);
+
+        var mismatchedAttempt = NewAttempt(
+            "different-provider",
+            "different-model",
+            "pool",
+            "attempt-1",
+            BaselineUtc,
+            isSuccessful: true,
+            new ProviderReportedTokenUsage(10, 10));
+
+        Assert.Throws<InvalidOperationException>(
+            () => ledger.CompleteReservation(selection.Selection!.ReservationId, mismatchedAttempt));
+        Assert.Equal(100, ledger.GetSnapshot("pool", BaselineUtc).ReservedTokens);
+
+        var correctAttempt = NewAttempt(
+            "provider",
+            "model",
+            "pool",
+            "attempt-1",
+            BaselineUtc,
+            isSuccessful: true,
+            new ProviderReportedTokenUsage(10, 10));
+        ledger.CompleteReservation(selection.Selection.ReservationId, correctAttempt);
+
+        Assert.Equal(20, ledger.GetSnapshot("pool", BaselineUtc).SuccessfulTokens);
+    }
+
+    [Fact]
     public void UnquantifiedPool_IsSelectableButNeverPresentedAsHavingPublishedMonthlyCapacity()
     {
         var pool = NewPool("uncapped-pool", monthlyLimit: null);
