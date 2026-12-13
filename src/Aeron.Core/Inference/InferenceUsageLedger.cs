@@ -574,11 +574,15 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
     private static void ValidateIdentifier(string value, string parameterName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
-        if (value.Trim().Length > ProviderQuotaPool.MaximumIdentifierLength)
+
+        // Validate the raw key length because the original value is retained by the
+        // reservation dictionary. Measuring only the trimmed value permits arbitrarily
+        // large whitespace prefixes/suffixes to bypass the memory bound.
+        if (value.Length > ProviderQuotaPool.MaximumIdentifierLength)
         {
             throw new ArgumentOutOfRangeException(
                 parameterName,
-                $"Identifiers must not exceed {ProviderQuotaPool.MaximumIdentifierLength} characters.");
+                $"Identifiers must not exceed {ProviderQuotaPool.MaximumIdentifierLength} characters including whitespace.");
         }
     }
 
