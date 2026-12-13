@@ -130,6 +130,7 @@ public sealed class FreeModelScheduler
             var pool = _catalog.GetPool(route.QuotaPoolId);
             if (!_usageLedger.TryReserve(
                     reservationId,
+                    route,
                     pool,
                     requirements.MaximumReservationTokens,
                     nowUtc))
