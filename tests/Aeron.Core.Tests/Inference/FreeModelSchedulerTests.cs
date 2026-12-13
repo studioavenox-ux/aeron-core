@@ -687,6 +687,74 @@ public sealed class FreeModelSchedulerTests
             afterRetention));
     }
 
+    [Fact]
+    public void Ledger_RejectsRawReservationIdLengthEvenWhenTrimmedValueIsShort()
+    {
+        var pool = NewPool("pool", monthlyLimit: null);
+        var route = NewRoute("provider", "model", "pool");
+        var ledger = new InMemoryInferenceUsageLedger();
+        var oversizedRawId = new string(' ', ProviderQuotaPool.MaximumIdentifierLength) + "x";
+
+        Assert.Equal(1, oversizedRawId.Trim().Length);
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            ledger.TryReserve(
+                oversizedRawId,
+                route,
+                pool,
+                1,
+                InferenceOperationCategory.Generation,
+                BaselineUtc));
+    }
+
+    [Fact]
+    public void Catalog_StopsEnumeratingPoolsImmediatelyAfterMaximumPlusOne()
+    {
+        var yielded = 0;
+
+        IEnumerable<ProviderQuotaPool> OversizedPools()
+        {
+            for (var index = 0; ; index++)
+            {
+                yielded++;
+                yield return NewPool($"pool-{index}");
+            }
+        }
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new FreeRouteCatalog(
+                "oversized-pools",
+                BaselineUtc,
+                OversizedPools(),
+                []));
+
+        Assert.Equal(FreeRouteCatalog.MaximumQuotaPools + 1, yielded);
+    }
+
+    [Fact]
+    public void Catalog_StopsEnumeratingRoutesImmediatelyAfterMaximumPlusOne()
+    {
+        var yielded = 0;
+        var pool = NewPool("pool");
+
+        IEnumerable<FreeModelRoute> OversizedRoutes()
+        {
+            for (var index = 0; ; index++)
+            {
+                yielded++;
+                yield return NewRoute("provider", $"model-{index}", "pool");
+            }
+        }
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new FreeRouteCatalog(
+                "oversized-routes",
+                BaselineUtc,
+                [pool],
+                OversizedRoutes()));
+
+        Assert.Equal(FreeRouteCatalog.MaximumRoutes + 1, yielded);
+    }
+
     private static FreeModelScheduler NewScheduler(
         IEnumerable<ProviderQuotaPool> pools,
         IEnumerable<FreeModelRoute> routes,
