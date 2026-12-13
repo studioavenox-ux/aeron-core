@@ -2,7 +2,7 @@
 
 **Implementation branch:** `arena/mission-19-usage-scheduler`  
 **Parent design:** [Mission 18 — Free-Only AI Capacity Architecture](../architecture/AERON_FREE_AI_CAPACITY_ARCHITECTURE.md)  
-**Target objective:** 1,000,000,000 provider-reported successful input-plus-output tokens per calendar month at ₹0  
+**Target objective:** 1,000,000,000 provider-reported successful `Generation` input-plus-output tokens per calendar month at ₹0. Retrieval, embedding, reranking and other operations are reported separately.  
 **Implementation status:** Offline core and automated tests; no live provider integration.
 
 ## 1. Scope delivered
@@ -12,7 +12,7 @@ Mission 19 adds an offline, deterministic foundation inside the existing `Aeron.
 - An immutable provider quota-pool catalog and model-route catalog.
 - Explicit route states for zero-cost approval, connection availability, and evidence freshness.
 - Task requirements for model capabilities and context-window size.
-- A thread-safe process-local usage ledger.
+- A thread-safe process-local usage ledger with per-operation accounting, bounded collections and explicit fail-closed capacity limits.
 - A route scheduler that reserves capacity before a future dispatch.
 - Shared-pool accounting, so several model IDs cannot multiply one provider quota.
 - Monthly token limits, requests-per-minute limits, tokens-per-minute limits, and concurrent-request limits where the provider has documented values.
@@ -26,14 +26,14 @@ No new project, package, model runtime, model weights, provider SDK, or network 
 
 The ledger separates useful successful usage from provider quota consumption:
 
-- **Successful tokens:** Input plus output tokens reported for successful inference responses. Only this metric is eligible to count toward the 1B/month objective.
-- **Provider-reported consumed tokens:** Reported tokens from both successful and unsuccessful provider attempts, because unsuccessful attempts may still consume a quota.
+- **Successful Generation tokens:** Input plus output tokens reported for successful attempts categorized as `Generation`. This is the only operation category that contributes to the 1B/month objective. Successful `Retrieval`, `Embedding`, `Reranking` and `Other` usage is recorded separately.
+- **Provider-reported consumed tokens:** Reported tokens from successful and unsuccessful attempts across all operation categories. This combined value is used for shared provider quota enforcement; it is not the 1B Generation success metric.
 - **Reserved tokens:** The maximum token budget reserved for in-flight work. Reservations are not counted as actual usage.
 - **Unknown usage:** A provider attempt without token telemetry. The ledger records the response as unknown, never fabricates a token estimate, and requires quota reconciliation before using a pool with a published monthly cap.
 - **Cached input:** Retained as a sub-count of input tokens; it is not added a second time.
-- **Duplicate attempts:** A provider/attempt ID is idempotent. An identical duplicate is ignored; the same ID with conflicting usage data is rejected.
+- **Duplicate attempts:** A provider/attempt ID is idempotent within a bounded 10-minute retention window. An identical duplicate inside the window is ignored; the same ID with conflicting usage data is rejected. After the window expires, the ID may be accepted as new, so the transport must use stable unique provider-attempt IDs and retry within the documented window.
 
-At a month boundary, a completed attempt is accounted in the UTC calendar month reported by its response timestamp. The reservation is released from the month in which it began.
+At a month boundary, a completed attempt is accounted in the UTC calendar month reported by its response timestamp. The reservation is released from the month in which it began. The ledger keeps process-lifetime aggregates across month boundaries until the process exits, while the current-month bucket resets on rollover. If an out-of-order response arrives for a month older than the retained current-month bucket, its process-lifetime totals are retained, monthly accounting is marked incomplete, and quota-limited selection fails closed.
 
 ## 3. Scheduling policy
 
@@ -56,7 +56,7 @@ If every eligible route is exhausted or limited, selection fails closed. This co
 - The code does not read, store, or manipulate provider credentials.
 - The code is not wired into WPF, `AeronFoundationHost`, or a production inference transport.
 - The ledger is process-local and loses its counters when the process exits. It does not claim to provide durable monthly accounting.
-- The in-memory storage choice avoids prematurely resolving the outstanding persistence/data-protection decisions.
+- The in-memory storage choice avoids prematurely resolving outstanding persistence/data-protection decisions. It is strictly process-local; there are no file, SQLite, database, backup or durable telemetry writes.
 - The scheduler accepts only catalog records supplied by a future approved catalog loader. It does not discover accounts or infer provider eligibility.
 - A route may be marked `ApprovedZeroCost` only after the provider's terms, age and regional eligibility, price, disclosure rules, and Owner authorization have been verified outside this component.
 - Existing OmniRoute installation, configuration, database, credentials and services are untouched.
@@ -74,7 +74,10 @@ The new `Aeron.Core.Tests` suite covers:
 - cached-input non-duplication;
 - unknown usage fail-closed behavior for documented monthly quotas;
 - requests-per-minute, tokens-per-minute, and concurrency enforcement;
-- idempotent provider-attempt recording and strict reservation-to-provider/model identity binding;
+- idempotent provider-attempt recording within the bounded retry window and strict reservation-to-provider/model/operation identity binding;
+- global and per-provider reservation caps;
+- bounded per-pool rolling-rate history and fail-closed saturation;
+- operation-category separation and process-lifetime totals across month rollover;
 - reservation cancellation;
 - unquantified quota labeling; and
 - UTC month-boundary accounting.
@@ -89,3 +92,30 @@ The new `Aeron.Core.Tests` suite covers:
 6. Run a sustained month of genuine user-requested inference before claiming the 1B target is achieved.
 
 **Current claim:** Mission 19 provides a tested offline scheduling and accounting core. It does not establish that any provider is connected, that monthly usage is persistent, or that 1B tokens/month are currently available.
+
+## 7. Bounded memory and operation-category implementation details
+
+The implementation uses the following hard limits:
+
+| Collection / identifier | Bound | At capacity |
+|---|---:|---|
+| Active reservations | 256 globally | Reject new reservations |
+| Active reservations per provider | 32 | Reject new reservations for that provider |
+| Rate-limit samples per quota pool | 1,024 in the rolling window | Reject new reservations until old samples expire |
+| Idempotency records | 4,096 | Reject new reservations until expired records can be pruned |
+| Idempotency retention | 10 minutes | Duplicate detection is guaranteed only inside this window |
+| Quota-pool state | 256 pools | Catalog and ledger reject additional pools |
+| Catalog routes | 2,048 | Catalog construction rejects larger route sets |
+| Provider/model/pool/reservation/attempt identifiers | 128 characters | Construction or reservation validation rejects longer identifiers |
+
+The ledger retains aggregate counters, not an unbounded list of every request. Operation categories are a fixed enum (`Generation`, `Retrieval`, `Embedding`, `Reranking`, `Other`) with fixed-size counters. The dashboard can show current-month totals and process-lifetime totals by operation. Only successful `Generation` tokens count toward the 1B objective; all reported operation categories still contribute to the shared provider quota-consumption counter.
+
+Process-lifetime aggregates survive month rollover but are lost on process exit/restart. The separate current-month bucket resets at the UTC month boundary. This does not provide durable month-to-date reporting.
+
+When an attempt arrives after the current-month bucket has advanced to a newer month, its process-lifetime counter is still updated, but monthly accounting becomes incomplete and quota-limited selection fails closed. No old monthly buckets are accumulated indefinitely.
+
+## 8. Review-driven corrections
+
+The initial Mission 19 design used unbounded per-attempt dictionaries and lists, and did not distinguish generation from retrieval/embedding/reranking. The corrected implementation replaces those collections with bounded aggregate counters, a 10-minute idempotency window, bounded reservations, and bounded rolling rate samples. It adds operation category to both task requirements and provider-attempt records and validates that the completed attempt matches the reserved operation.
+
+Mission 19 remains offline-only and process-local. No provider request, credential access, database, file persistence, or OmniRoute change is introduced.
