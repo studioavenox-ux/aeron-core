@@ -5,7 +5,7 @@
 **Default branch:** `main`  
 **Baseline commit:** `505baadc4607f15ba085186137777b870dc7df27`  
 **Mission branch:** `arena/mission-17-repository-baseline`  
-**Mission status:** Baseline committed on an isolated branch; draft PR #19 opened; Windows CI pending.
+**Mission status:** Baseline committed on an isolated branch; PR #19 is open and ready for review; Windows CI passed on the current PR head.
 
 > This is a dated engineering baseline, not an Owner decision, security acceptance, release declaration, or implementation authorization.
 
@@ -124,7 +124,7 @@ This is a proposed dependency order, not an approved change to the official mile
 - [x] New Mission 17 branch created from verified `main` HEAD `505baadc4607f15ba085186137777b870dc7df27`.
 - [ ] Baseline reviewed and accepted by the Project Owner.
 - [x] Draft PR #19 opened against `main`; no merge performed.
-- [ ] Draft PR CI checked; documentation-only changes introduce no regressions.
+- [x] PR-head Windows CI completed successfully (run 49061754935); build, automated tests, native publish, screen-render checks and layout audit passed.
 
 ## 10. Execution record and limitations
 
@@ -138,3 +138,16 @@ Verified:
 - No repository settings or security policies were changed.
 
 Mission 17 PR: https://github.com/studioavenox-ux/aeron-core/pull/19. Windows CI on the PR head is pending at report revision time.\n\nThe baseline is a snapshot taken on 2026-12-13. Before later implementation, re-fetch `main`, open PRs, the M2 decision register, and CI state; do not rely on stale branch names or reports when live GitHub state differs.
+
+## 11. Post-creation verification addendum — 2026-12-13
+
+The PR head `b5c642409eafb54923a04139ec1def444a7ffe36` was rechecked after the initial baseline report:
+
+- PR #19 is **open** and **Ready for review** (not a draft).
+- GitHub reports the PR as mergeable with no base-branch conflicts.
+- The only changed path remains `docs/milestones/SEASON-2-MISSION-17-REPOSITORY-BASELINE.md` (140 additions, no deletions).
+- Windows x64 / .NET 10 workflow run [49061754935](https://github.com/studioavenox-ux/aeron-core/actions/runs/49061754935) completed successfully.
+- All 22 build, test, publish, render, and layout-audit steps in the job completed successfully.
+- The connected Codex code review was still marked **Running** at the time of this addendum. No completed review result or review findings were available in the fetched PR state.
+
+The CI result validates the PR head in GitHub Actions; it does not replace the pending independent review or physical APEX verification. No merge has been performed.
