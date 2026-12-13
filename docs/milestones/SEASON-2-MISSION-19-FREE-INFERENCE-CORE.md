@@ -125,3 +125,15 @@ The idempotency-capacity test fills all 4,096 slots, verifies that a further res
 Mission 18 was merged into `main` on 2026-12-13. Mission 19 PR #21 has been retargeted from the old Mission 18 branch to `main`. Mission 20 PR #22 remains stacked on this Mission 19 branch. PR #21 is still draft and must not be merged until current-head Windows CI and Codex review are complete.
 
 Mission 19 remains offline-only and process-local. No provider request, credential access, database, file persistence, or OmniRoute change is introduced.
+
+## 10. Codex P2 quota-control corrections — 2026-12-13
+
+Codex review of the ready-for-review PR identified three correctness gaps. The implementation and regression tests now address them:
+
+1. **Pool concurrency:** admission checks the active reservation count for the selected shared quota pool against its published `MaxConcurrentRequests`, independently of the provider/global hard safety caps. A rejected reservation does not dispatch work.
+2. **Lost completion response:** `CompleteReservation` checks the bounded provider-attempt idempotency key before requiring an active reservation. Retrying the same completion after the original reservation has already been removed returns `Duplicate`; conflicting data for the same provider/attempt ID still throws. If a matching reservation is present on a duplicate call, it is released only after route identity validation.
+3. **Month rollover:** all outstanding reservations for a pool are conservatively counted against the current month's monthly quota, regardless of which month they were created in. A December reservation still pending at January rollover therefore blocks new January allocations until it completes or is cancelled. The current snapshot's reserved-token value follows the same rule.
+
+Regression tests cover all three findings, including a December 31 reservation held into January, a configured pool concurrency of one, and replaying completion with the original reservation ID.
+
+These changes do not add network dispatch, persistence, provider credentials, or OmniRoute integration. All accounting remains process-local and fail-closed.
