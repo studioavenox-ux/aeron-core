@@ -137,3 +137,12 @@ Codex review of the ready-for-review PR identified three correctness gaps. The i
 Regression tests cover all three findings, including a December 31 reservation held into January, a configured pool concurrency of one, and replaying completion with the original reservation ID.
 
 These changes do not add network dispatch, persistence, provider credentials, or OmniRoute integration. All accounting remains process-local and fail-closed.
+
+## 11. Codex P2 memory-bound corrections — 2026-12-13
+
+Codex review of commit `b0074db` found two additional memory-bound issues. Both are corrected in the current branch:
+
+1. **Raw reservation identifier length:** validation now measures the original untrimmed reservation ID before it can be retained as a dictionary key. A whitespace prefix/suffix can no longer bypass the 128-character limit. A regression test passes an oversized raw string whose trimmed value is only one character and expects rejection.
+2. **Bounded catalog enumeration:** quota pools and model routes are now materialized through a bounded enumerator. It stops and throws as soon as item `maximum + 1` is observed rather than fully consuming an oversized or non-terminating enumerable. Regression tests use unbounded iterators and assert exactly 257 pools and 2,049 routes are observed before rejection.
+
+These additions preserve the existing 256-pool and 2,048-route limits while also bounding construction-time work and memory. No live provider calls, credentials, persistent writes, or OmniRoute changes are involved.
