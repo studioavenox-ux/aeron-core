@@ -156,7 +156,7 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
     private readonly object _sync = new();
     private readonly Dictionary<string, Reservation> _reservations = new(StringComparer.Ordinal);
     private readonly Dictionary<AttemptKey, ProviderInferenceAttempt> _attempts = new(new AttemptKeyComparer());
-    private readonly Dictionary<PoolPeriodKey, MonthlyState> _monthlyStates = [];
+    private readonly Dictionary<PoolPeriodKey, MonthlyState> _monthlyStates = new();
     private readonly Dictionary<string, List<ProviderInferenceAttempt>> _recentAttempts =
         new(StringComparer.OrdinalIgnoreCase);
 
