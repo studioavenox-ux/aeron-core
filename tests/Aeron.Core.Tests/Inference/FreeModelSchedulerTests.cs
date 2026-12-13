@@ -224,6 +224,11 @@ public sealed class FreeModelSchedulerTests
             UsageCompletionResult.Recorded,
             ledger.CompleteReservation(first.Selection!.ReservationId, attempt));
 
+        // Simulate the original completion result being lost by the caller.
+        Assert.Equal(
+            UsageCompletionResult.Duplicate,
+            ledger.CompleteReservation(first.Selection.ReservationId, attempt));
+
         var second = scheduler.TrySelect(Requirements(), "request-2");
         Assert.True(second.IsSuccess);
         Assert.Equal(
@@ -304,6 +309,83 @@ public sealed class FreeModelSchedulerTests
 
         Assert.True(result.IsSuccess);
         Assert.True(result.Selection!.MonthlyQuotaIsUnquantified);
+    }
+
+    [Fact]
+    public void PoolConcurrencyLimit_RejectsReservationsUntilOneCompletesOrIsCancelled()
+    {
+        var pool = NewPool("pool", monthlyLimit: null, maxConcurrent: 1);
+        var route = NewRoute("provider", "model", "pool");
+        var ledger = new InMemoryInferenceUsageLedger();
+
+        Assert.True(ledger.TryReserve(
+            "concurrent-1",
+            route,
+            pool,
+            10,
+            InferenceOperationCategory.Generation,
+            BaselineUtc));
+
+        Assert.False(ledger.TryReserve(
+            "concurrent-2",
+            route,
+            pool,
+            10,
+            InferenceOperationCategory.Generation,
+            BaselineUtc.AddSeconds(1)));
+
+        Assert.True(ledger.CancelReservation("concurrent-1"));
+        Assert.True(ledger.TryReserve(
+            "concurrent-3",
+            route,
+            pool,
+            10,
+            InferenceOperationCategory.Generation,
+            BaselineUtc.AddSeconds(2)));
+    }
+
+    [Fact]
+    public void PreRolloverReservation_IsCountedAgainstNewMonthUntilOutcomeIsKnown()
+    {
+        var start = new DateTimeOffset(2026, 12, 31, 23, 59, 30, TimeSpan.Zero);
+        var completed = new DateTimeOffset(2027, 1, 1, 0, 0, 5, TimeSpan.Zero);
+        var pool = NewPool("pool", monthlyLimit: 100);
+        var route = NewRoute("provider", "model", "pool");
+        var ledger = new InMemoryInferenceUsageLedger();
+
+        Assert.True(ledger.TryReserve(
+            "december-pending",
+            route,
+            pool,
+            80,
+            InferenceOperationCategory.Generation,
+            start));
+
+        var clock = new TestClock(completed);
+        var scheduler = NewScheduler([pool], [route], clock, ledger);
+        var blocked = scheduler.TrySelect(Requirements(maximumTokens: 30), "january-request-1");
+
+        Assert.False(blocked.IsSuccess);
+        Assert.Equal(80, ledger.GetSnapshot("pool", completed).ReservedTokens);
+
+        Assert.Equal(
+            UsageCompletionResult.Recorded,
+            ledger.CompleteReservation(
+                "december-pending",
+                NewAttempt(
+                    "provider",
+                    "model",
+                    "pool",
+                    "completed-in-january",
+                    completed,
+                    isSuccessful: true,
+                    new ProviderReportedTokenUsage(40, 30))));
+
+        Assert.Equal(70, ledger.GetSnapshot("pool", completed).ProviderReportedConsumedTokens);
+        var allowed = scheduler.TrySelect(Requirements(maximumTokens: 30), "january-request-2");
+
+        Assert.True(allowed.IsSuccess);
+        Assert.Equal(30, ledger.GetSnapshot("pool", completed).ReservedTokens);
     }
 
     [Fact]
