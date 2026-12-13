@@ -299,6 +299,11 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
                 attempt.OccurredAtUtc.Month);
             var monthlyState = GetMonthlyState(period);
 
+            if (attempt.IsSuccessful)
+            {
+                monthlyState.SuccessfulResponses++;
+            }
+
             if (attempt.Usage is { } usage)
             {
                 monthlyState.ProviderReportedConsumedTokens =
@@ -310,7 +315,6 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
                         SaturatingAdd(monthlyState.SuccessfulInputTokens, usage.InputTokens);
                     monthlyState.SuccessfulOutputTokens =
                         SaturatingAdd(monthlyState.SuccessfulOutputTokens, usage.OutputTokens);
-                    monthlyState.SuccessfulResponses++;
                 }
             }
             else
