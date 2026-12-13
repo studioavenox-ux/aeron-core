@@ -46,9 +46,9 @@ A route is eligible only when:
 
 Lower routing priority numbers are preferred. Equal-priority routes are balanced toward the lower-utilization documented monthly quota pool. Unquantified pools are considered only after numeric monthly quotas at the same priority and are explicitly marked unquantified; a missing numeric limit is never labelled as unlimited.
 
-Before returning a selection, the scheduler atomically reserves the task's maximum requested token budget against the pool. The in-memory ledger checks all numeric monthly, requests-per-minute, tokens-per-minute and concurrent-request limits supplied by the current catalog. A cancelled selection releases its reservation.
+Before returning a selection, the scheduler atomically reserves the task's maximum requested token budget against the pool. The in-memory ledger checks all numeric monthly, requests-per-minute, tokens-per-minute and concurrent-request limits supplied by the current catalog. A selection may be cancelled only before a provider request is dispatched. Once dispatch occurs, the transport must complete the reservation with a success or failure attempt; missing usage remains unknown and is never silently released.
 
-If every eligible route is exhausted or limited, selection fails closed. This component does not retry a provider, bypass a rate limit, rotate accounts, create traffic, or switch to a paid/local route.
+If every eligible route is exhausted or limited, selection fails closed. This component does not automatically retry or back off, bypass a rate limit, rotate accounts, create traffic, or switch to a paid/local route. Retry/backoff and circuit-breaker behavior belongs in a later approved transport layer.
 
 ## 4. Security and governance boundaries
 
@@ -74,7 +74,7 @@ The new `Aeron.Core.Tests` suite covers:
 - cached-input non-duplication;
 - unknown usage fail-closed behavior for documented monthly quotas;
 - requests-per-minute, tokens-per-minute, and concurrency enforcement;
-- idempotent provider-attempt recording;
+- idempotent provider-attempt recording and strict reservation-to-provider/model identity binding;
 - reservation cancellation;
 - unquantified quota labeling; and
 - UTC month-boundary accounting.
