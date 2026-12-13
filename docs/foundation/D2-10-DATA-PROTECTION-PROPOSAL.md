@@ -257,4 +257,10 @@ Until the Owner records these, D2-10 stays **UNRESOLVED**, D2-11 stays **open an
 
 ---
 
-*PROPOSED. NOT APPROVED. Owner decisions OD-1 to OD-8 are open. D2-10 is UNRESOLVED. D2-11 is open in the register (`UNRESOLVED`) with no Owner decision.*
+## 12. Owner status addendum — 2026-12-13
+
+The Project Owner confirmed **OD-8 Option (a)** in response to the explicit approval question in the ChatGPT conversation: “Do you approve OD-8(a): keep production persistence disabled until those requirements are satisfied?” The Owner's exact reply was: “ya”.
+
+This is limited to an interim persistence hold. It does not resolve D2-10 or D2-11, approve any OD-1–OD-7 choice, approve an encryption engine, or authorize storage implementation, a durable usage ledger, a key, a backup, a migration, telemetry persistence, or a file-backed mode. Production persistence remains `Disabled`.
+
+*D2-10 and D2-11 remain `UNRESOLVED`. OD-1–OD-7 remain open. OD-8 Option (a) is Owner-confirmed as a hold only.*
