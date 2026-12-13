@@ -126,7 +126,10 @@ public sealed record UsagePoolSnapshot(
     int UnknownUsageResponses,
     bool RequiresQuotaReconciliation)
 {
-    public long SuccessfulTokens => checked(SuccessfulInputTokens + SuccessfulOutputTokens);
+    public long SuccessfulTokens =>
+        SuccessfulInputTokens > long.MaxValue - SuccessfulOutputTokens
+            ? long.MaxValue
+            : SuccessfulInputTokens + SuccessfulOutputTokens;
 }
 
 public interface IInferenceUsageLedger
