@@ -15,6 +15,50 @@ public enum InferenceCapability
 }
 
 /// <summary>
+/// Bounds capability input enumeration before any collection can grow without limit.
+/// The maximum matches the currently defined capability vocabulary; duplicate entries are
+/// accepted, but the raw enumerable itself is also bounded to prevent endless duplicate streams.
+/// </summary>
+internal static class InferenceCapabilityCollection
+{
+    public const int MaximumCount = 5;
+
+    public static InferenceCapability[] MaterializeBounded(
+        IEnumerable<InferenceCapability> source,
+        string parameterName)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+
+        var unique = new HashSet<InferenceCapability>();
+        var observed = 0;
+        foreach (var capability in source)
+        {
+            if (observed == MaximumCount)
+            {
+                throw new ArgumentOutOfRangeException(
+                    parameterName,
+                    $"At most {MaximumCount} capability values may be supplied.");
+            }
+
+            observed++;
+            if (!Enum.IsDefined(capability))
+            {
+                throw new ArgumentOutOfRangeException(parameterName);
+            }
+
+            unique.Add(capability);
+        }
+
+        if (unique.Count == 0)
+        {
+            throw new ArgumentException("At least one capability is required.", parameterName);
+        }
+
+        return unique.ToArray();
+    }
+}
+
+/// <summary>
 /// The purpose of one inference request. Only successful Generation usage contributes to the
 /// product's 1B-token generation objective; other categories remain separately accounted.
 /// </summary>
@@ -162,18 +206,9 @@ public sealed class FreeModelRoute
         ProviderId = ProviderQuotaPool.NormalizeIdentifier(providerId, nameof(providerId));
         ModelId = ProviderQuotaPool.NormalizeIdentifier(modelId, nameof(modelId));
         QuotaPoolId = ProviderQuotaPool.NormalizeIdentifier(quotaPoolId, nameof(quotaPoolId));
-        ArgumentNullException.ThrowIfNull(capabilities);
-
-        var normalizedCapabilities = capabilities.Distinct().ToArray();
-        if (normalizedCapabilities.Length == 0)
-        {
-            throw new ArgumentException("At least one verified capability is required.", nameof(capabilities));
-        }
-
-        if (normalizedCapabilities.Any(static capability => !Enum.IsDefined(capability)))
-        {
-            throw new ArgumentOutOfRangeException(nameof(capabilities));
-        }
+        var normalizedCapabilities = InferenceCapabilityCollection.MaterializeBounded(
+            capabilities,
+            nameof(capabilities));
 
         if (maxContextTokens <= 0)
         {
@@ -390,18 +425,9 @@ public sealed class InferenceTaskRequirements
         long maximumReservationTokens,
         InferenceOperationCategory operationCategory = InferenceOperationCategory.Generation)
     {
-        ArgumentNullException.ThrowIfNull(requiredCapabilities);
-        var capabilities = requiredCapabilities.Distinct().ToArray();
-
-        if (capabilities.Length == 0)
-        {
-            throw new ArgumentException("At least one task capability is required.", nameof(requiredCapabilities));
-        }
-
-        if (capabilities.Any(static capability => !Enum.IsDefined(capability)))
-        {
-            throw new ArgumentOutOfRangeException(nameof(requiredCapabilities));
-        }
+        var capabilities = InferenceCapabilityCollection.MaterializeBounded(
+            requiredCapabilities,
+            nameof(requiredCapabilities));
 
         if (requiredContextTokens <= 0)
         {
