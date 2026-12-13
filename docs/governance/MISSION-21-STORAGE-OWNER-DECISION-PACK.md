@@ -3,7 +3,7 @@
 **Branch:** arena/mission-21-storage-owner-decisions  
 **Parent:** Mission 20 — Provider Eligibility & Durable Accounting Readiness  
 **Purpose:** present the existing at-rest protection choices before any durable usage ledger is implemented.  
-**Status:** decision aid only. No Owner decision is recorded, no security option is selected, and production persistence remains disabled.
+**Status:** decision aid with one scoped Owner decision recorded: OD-8 Option (a), confirmed 2026-12-13. D2-10 and D2-11 remain unresolved; OD-1–OD-7 remain undecided; production persistence remains `Disabled`.
 
 ## Executive decision
 
@@ -11,7 +11,7 @@ AERON cannot safely persist monthly provider usage merely by adding a table to t
 
 The current governing proposal requires production persistence to remain disabled until the Owner decides the relevant D2-10 and D2-11 questions. The M2 decision register requires the Project Owner to write a dated resolution into the register; no agent, code change, or implication from existing implementation resolves an entry.
 
-**Recommended immediate posture: keep persistence disabled.** Complete the decisions below before authorizing a separate implementation milestone.
+**Owner-confirmed immediate posture (OD-8 Option (a), 2026-12-13): keep production persistence `Disabled` until all listed prerequisites and a separate implementation authorization are complete.** This is a hold-only decision; it does not resolve D2-10 / D2-11 or approve any other OD choice.
 
 ## 1. What must be decided
 
@@ -100,15 +100,16 @@ A provider cannot be used just because an API route is labelled free. AERON must
 
 ## 4. Approval procedure
 
-This document is not a resolution. To make a decision binding, the Project Owner must explicitly choose an option for each applicable OD entry and record the dated resolution in the canonical M2 decision register. The implementation status and relevant tests must then be updated together.
+This document is not a blanket resolution. The Project Owner confirmed **OD-8 Option (a) only** on 2026-12-13; the exact response and scope are recorded in the canonical M2 decision register. OD-1–OD-7 remain open and require separate explicit choices. D2-10 and D2-11 remain unresolved. This confirmation authorizes no implementation and does not change the fail-closed runtime behavior.
 
 No agent should write a resolution to the register based on a general “continue” instruction. No persistent SQLite migration, telemetry file, backup, key, or startup wiring is authorized by this pack.
 
 ## 5. Status
 
 - D2-10: UNRESOLVED.
-- D2-11: UNRESOLVED.
-- OD-1 through OD-8: recommendations presented; no option selected.
+- D2-11: open and UNRESOLVED.
+- OD-1 through OD-7: recommendations presented; no option selected.
+- OD-8: Option (a) CONFIRMED by the Project Owner on 2026-12-13 as an interim hold only; production persistence remains Disabled until the required decisions, evidence, and separate implementation authorization are complete.
 - Mission 19 usage ledger: process-local only.
 - Mission 20 provider eligibility: fail-closed offline checks; no real provider pre-approved.
 - Production persistence: DISABLED.
