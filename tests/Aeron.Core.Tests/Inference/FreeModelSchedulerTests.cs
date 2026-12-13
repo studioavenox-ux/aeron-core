@@ -434,7 +434,7 @@ public sealed class FreeModelSchedulerTests
 
         var providerLedger = new InMemoryInferenceUsageLedger();
         var sameProviderRoute = NewRoute("same-provider", "model", "pool");
-        for (var index = 0; index < InferenceUsageLedgerProviderLimit; index++)
+        for (var index = 0; index < InferenceUsageLedger.MaximumReservationsPerProvider; index++)
         {
             Assert.True(providerLedger.TryReserve(
                 $"provider-{index}",
@@ -554,6 +554,57 @@ public sealed class FreeModelSchedulerTests
                 BaselineUtc));
     }
 
+    [Fact]
+    public void Ledger_BoundsIdempotencyRecordsAndPrunesOnlyAfterRetentionExpires()
+    {
+        var pool = NewPool("pool", monthlyLimit: null);
+        var ledger = new InMemoryInferenceUsageLedger();
+        var route = NewRoute("provider", "model", "pool");
+
+        for (var index = 0; index < InMemoryInferenceUsageLedger.MaximumIdempotencyEntries; index++)
+        {
+            var reservationId = $"idempotency-reservation-{index}";
+            Assert.True(ledger.TryReserve(
+                reservationId,
+                route,
+                pool,
+                1,
+                InferenceOperationCategory.Generation,
+                BaselineUtc));
+
+            var attempt = NewAttempt(
+                "provider",
+                "model",
+                "pool",
+                $"idempotency-attempt-{index}",
+                BaselineUtc,
+                true,
+                new ProviderReportedTokenUsage(1, 1));
+
+            Assert.Equal(
+                UsageCompletionResult.Recorded,
+                ledger.CompleteReservation(reservationId, attempt));
+        }
+
+        Assert.False(ledger.TryReserve(
+            "idempotency-capacity-reached",
+            route,
+            pool,
+            1,
+            InferenceOperationCategory.Generation,
+            BaselineUtc));
+
+        var afterRetention = BaselineUtc.Add(InMemoryInferenceUsageLedger.IdempotencyRetention)
+            .AddTicks(1);
+        Assert.True(ledger.TryReserve(
+            "idempotency-expired-slots-reused",
+            route,
+            pool,
+            1,
+            InferenceOperationCategory.Generation,
+            afterRetention));
+    }
+
     private static FreeModelScheduler NewScheduler(
         IEnumerable<ProviderQuotaPool> pools,
         IEnumerable<FreeModelRoute> routes,
@@ -621,8 +672,6 @@ public sealed class FreeModelSchedulerTests
         ProviderReportedTokenUsage? usage,
         InferenceOperationCategory operationCategory = InferenceOperationCategory.Generation) =>
         new(providerId, modelId, poolId, attemptId, occurredAtUtc, isSuccessful, usage, operationCategory);
-
-    private const int InferenceUsageLedgerProviderLimit = 32;
 
     private sealed class TestClock(DateTimeOffset initialUtc) : IClock
     {
