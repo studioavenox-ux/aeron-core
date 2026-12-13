@@ -150,6 +150,10 @@ public sealed class FreeModelScheduler
             FreeRouteSelectionFailureReason.QuotaOrRateLimitUnavailable);
     }
 
+    /// <summary>
+    /// Releases a selection only when no provider request has been dispatched. Once a request
+    /// reaches a provider, its success or failure must be recorded as an attempt instead.
+    /// </summary>
     public bool CancelSelection(FreeRouteSelection selection)
     {
         ArgumentNullException.ThrowIfNull(selection);
