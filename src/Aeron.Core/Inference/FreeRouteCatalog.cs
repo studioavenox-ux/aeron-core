@@ -15,6 +15,19 @@ public enum InferenceCapability
 }
 
 /// <summary>
+/// The purpose of one inference request. Only successful Generation usage contributes to the
+/// product's 1B-token generation objective; other categories remain separately accounted.
+/// </summary>
+public enum InferenceOperationCategory
+{
+    Generation = 0,
+    Retrieval = 1,
+    Embedding = 2,
+    Reranking = 3,
+    Other = 4
+}
+
+/// <summary>
 /// A route is selectable only after its zero-cost status, provider terms, account eligibility,
 /// geography and required Owner approvals have been reviewed.
 /// </summary>
@@ -111,10 +124,20 @@ public sealed class ProviderQuotaPool
         }
     }
 
+    internal const int MaximumIdentifierLength = 128;
+
     internal static string NormalizeIdentifier(string value, string parameterName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
-        return value.Trim();
+        var normalized = value.Trim();
+        if (normalized.Length > MaximumIdentifierLength)
+        {
+            throw new ArgumentOutOfRangeException(
+                parameterName,
+                $"Identifiers must not exceed {MaximumIdentifierLength} characters.");
+        }
+
+        return normalized;
     }
 }
 
@@ -223,6 +246,9 @@ public sealed class FreeModelRoute
 /// </summary>
 public sealed class FreeRouteCatalog
 {
+    public const int MaximumQuotaPools = 256;
+    public const int MaximumRoutes = 2048;
+
     private readonly IReadOnlyDictionary<string, ProviderQuotaPool> _pools;
 
     public FreeRouteCatalog(
@@ -249,9 +275,23 @@ public sealed class FreeRouteCatalog
             throw new ArgumentException("At least one quota pool is required.", nameof(quotaPools));
         }
 
+        if (poolList.Length > MaximumQuotaPools)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(quotaPools),
+                $"A catalog may contain at most {MaximumQuotaPools} quota pools.");
+        }
+
         if (routeList.Length == 0)
         {
             throw new ArgumentException("At least one model route is required.", nameof(routes));
+        }
+
+        if (routeList.Length > MaximumRoutes)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(routes),
+                $"A catalog may contain at most {MaximumRoutes} model routes.");
         }
 
         var poolMap = new Dictionary<string, ProviderQuotaPool>(StringComparer.OrdinalIgnoreCase);
@@ -317,7 +357,8 @@ public sealed class InferenceTaskRequirements
     public InferenceTaskRequirements(
         IEnumerable<InferenceCapability> requiredCapabilities,
         int requiredContextTokens,
-        long maximumReservationTokens)
+        long maximumReservationTokens,
+        InferenceOperationCategory operationCategory = InferenceOperationCategory.Generation)
     {
         ArgumentNullException.ThrowIfNull(requiredCapabilities);
         var capabilities = requiredCapabilities.Distinct().ToArray();
@@ -342,9 +383,15 @@ public sealed class InferenceTaskRequirements
             throw new ArgumentOutOfRangeException(nameof(maximumReservationTokens));
         }
 
+        if (!Enum.IsDefined(operationCategory))
+        {
+            throw new ArgumentOutOfRangeException(nameof(operationCategory));
+        }
+
         RequiredCapabilities = Array.AsReadOnly(capabilities);
         RequiredContextTokens = requiredContextTokens;
         MaximumReservationTokens = maximumReservationTokens;
+        OperationCategory = operationCategory;
     }
 
     public IReadOnlyList<InferenceCapability> RequiredCapabilities { get; }
@@ -352,4 +399,6 @@ public sealed class InferenceTaskRequirements
     public int RequiredContextTokens { get; }
 
     public long MaximumReservationTokens { get; }
+
+    public InferenceOperationCategory OperationCategory { get; }
 }
