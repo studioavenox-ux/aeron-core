@@ -5,7 +5,7 @@
 **Default branch:** `main`  
 **Baseline commit:** `505baadc4607f15ba085186137777b870dc7df27`  
 **Mission branch:** `arena/mission-17-repository-baseline`  
-**Mission status:** Baseline prepared on an isolated branch; draft PR pending.
+**Mission status:** Baseline committed on an isolated branch; draft PR #19 opened; Windows CI pending.
 
 > This is a dated engineering baseline, not an Owner decision, security acceptance, release declaration, or implementation authorization.
 
@@ -26,7 +26,7 @@ This mission is documentation-only. It does not merge or close a pull request, m
 | Latest observed AERON Windows CI | Run [48329288196](https://github.com/studioavenox-ux/aeron-core/actions/runs/48329288196), successful on `505baadc` (2026-12-09) |
 | Repository visibility | Public (`private: false`) |
 | `main` protection | `protected: false` |
-| Open pull requests observed | #1 and #16 |
+| Open pull requests before Mission 17 PR creation | #1 and #16; Mission 17 subsequently opened PR #19 |
 | M2 decision register | 12 unresolved entries remain; D2-01 is conditional, not implementation authorization |
 
 The CI run reports successful build, test, publish, executable verification, render, and layout-audit steps. This does not establish physical APEX hardware verification.
@@ -123,7 +123,7 @@ This is a proposed dependency order, not an approved change to the official mile
 - [x] Budget, remote-inference, OmniRoute, privacy, and Owner-authority constraints restated.
 - [x] New Mission 17 branch created from verified `main` HEAD `505baadc4607f15ba085186137777b870dc7df27`.
 - [ ] Baseline reviewed and accepted by the Project Owner.
-- [ ] Draft PR opened; no merge performed.
+- [x] Draft PR #19 opened against `main`; no merge performed.
 - [ ] Draft PR CI checked; documentation-only changes introduce no regressions.
 
 ## 10. Execution record and limitations
@@ -137,4 +137,4 @@ Verified:
 - No existing pull request was merged or closed.
 - No repository settings or security policies were changed.
 
-The baseline is a snapshot taken on 2026-12-13. Before later implementation, re-fetch `main`, open PRs, the M2 decision register, and CI state; do not rely on stale branch names or reports when live GitHub state differs.
+Mission 17 PR: https://github.com/studioavenox-ux/aeron-core/pull/19. Windows CI on the PR head is pending at report revision time.\n\nThe baseline is a snapshot taken on 2026-12-13. Before later implementation, re-fetch `main`, open PRs, the M2 decision register, and CI state; do not rely on stale branch names or reports when live GitHub state differs.
