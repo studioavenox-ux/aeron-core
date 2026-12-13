@@ -755,6 +755,70 @@ public sealed class FreeModelSchedulerTests
         Assert.Equal(FreeRouteCatalog.MaximumRoutes + 1, yielded);
     }
 
+    [Fact]
+    public void Route_StopsEnumeratingCapabilitiesAtMaximumPlusOne()
+    {
+        var yielded = 0;
+
+        IEnumerable<InferenceCapability> OversizedCapabilities()
+        {
+            for (var index = 0; ; index++)
+            {
+                yielded++;
+                yield return (InferenceCapability)index;
+            }
+        }
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            NewRoute(
+                "provider",
+                "model",
+                "pool",
+                capabilities: OversizedCapabilities()));
+
+        Assert.Equal(InferenceCapabilityCollection.MaximumCount + 1, yielded);
+    }
+
+    [Fact]
+    public void Requirements_StopEnumeratingCapabilitiesAtMaximumPlusOne()
+    {
+        var yielded = 0;
+
+        IEnumerable<InferenceCapability> OversizedCapabilities()
+        {
+            for (var index = 0; ; index++)
+            {
+                yielded++;
+                yield return (InferenceCapability)index;
+            }
+        }
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new InferenceTaskRequirements(
+                OversizedCapabilities(),
+                requiredContextTokens: 1024,
+                maximumReservationTokens: 100));
+
+        Assert.Equal(InferenceCapabilityCollection.MaximumCount + 1, yielded);
+    }
+
+    [Fact]
+    public void CapabilityCollections_RejectUndefinedValues()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            NewRoute(
+                "provider",
+                "model",
+                "pool",
+                capabilities: [(InferenceCapability)999]));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new InferenceTaskRequirements(
+                [(InferenceCapability)999],
+                requiredContextTokens: 1024,
+                maximumReservationTokens: 100));
+    }
+
     private static FreeModelScheduler NewScheduler(
         IEnumerable<ProviderQuotaPool> pools,
         IEnumerable<FreeModelRoute> routes,
