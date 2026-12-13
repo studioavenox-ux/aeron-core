@@ -146,3 +146,16 @@ Codex review of commit `b0074db` found two additional memory-bound issues. Both 
 2. **Bounded catalog enumeration:** quota pools and model routes are now materialized through a bounded enumerator. It stops and throws as soon as item `maximum + 1` is observed rather than fully consuming an oversized or non-terminating enumerable. Regression tests use unbounded iterators and assert exactly 257 pools and 2,049 routes are observed before rejection.
 
 These additions preserve the existing 256-pool and 2,048-route limits while also bounding construction-time work and memory. No live provider calls, credentials, persistent writes, or OmniRoute changes are involved.
+
+## 12. Codex P2 capability-enumeration correction — 2026-12-13
+
+Codex review of commit `44c84a0` found that route and task-requirement constructors materialized capability enumerables before applying validation. Both constructors now share a bounded materializer:
+
+- The current capability vocabulary is bounded to five values.
+- The raw enumerable is stopped at the sixth observed item, including repeated values, preventing both unbounded distinct-value growth and endless duplicate streams.
+- Undefined enum values are rejected during enumeration.
+- Duplicate valid values are deduplicated, preserving the existing normalized collection behavior.
+
+Regression tests cover both constructors with unbounded iterators and assert exactly six values are observed before rejection. Additional tests verify undefined capability values are rejected in both construction paths.
+
+No provider/network calls, credentials, persistent writes, or OmniRoute changes are involved.
