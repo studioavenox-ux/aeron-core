@@ -273,8 +273,9 @@ public sealed class FreeModelSchedulerTests
             isSuccessful: true,
             new ProviderReportedTokenUsage(10, 10));
 
+        var selected = selection.Selection!;
         Assert.Throws<InvalidOperationException>(
-            () => ledger.CompleteReservation(selection.Selection!.ReservationId, mismatchedAttempt));
+            () => ledger.CompleteReservation(selected.ReservationId, mismatchedAttempt));
         Assert.Equal(100, ledger.GetSnapshot("pool", BaselineUtc).ReservedTokens);
 
         var correctAttempt = NewAttempt(
@@ -285,7 +286,7 @@ public sealed class FreeModelSchedulerTests
             BaselineUtc,
             isSuccessful: true,
             new ProviderReportedTokenUsage(10, 10));
-        ledger.CompleteReservation(selection.Selection.ReservationId, correctAttempt);
+        ledger.CompleteReservation(selected.ReservationId, correctAttempt);
 
         Assert.Equal(20, ledger.GetSnapshot("pool", BaselineUtc).SuccessfulTokens);
     }
