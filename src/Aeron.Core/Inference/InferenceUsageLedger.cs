@@ -53,7 +53,7 @@ public sealed record ProviderReportedTokenUsage
 }
 
 /// <summary>
-/// A metadata-only record of a provider attempt. It deliberately contains no prompt, response
+/// A metadata-only record of one provider attempt. It deliberately contains no prompt, response
 /// body, endpoint, credential, authorization header, or private file content.
 /// </summary>
 public sealed record ProviderInferenceAttempt
@@ -65,7 +65,8 @@ public sealed record ProviderInferenceAttempt
         string attemptId,
         DateTimeOffset occurredAtUtc,
         bool isSuccessful,
-        ProviderReportedTokenUsage? usage)
+        ProviderReportedTokenUsage? usage,
+        InferenceOperationCategory operationCategory = InferenceOperationCategory.Generation)
     {
         ProviderId = Normalize(providerId, nameof(providerId));
         ModelId = Normalize(modelId, nameof(modelId));
@@ -77,9 +78,15 @@ public sealed record ProviderInferenceAttempt
             throw new ArgumentException("Attempt timestamp must be UTC.", nameof(occurredAtUtc));
         }
 
+        if (!Enum.IsDefined(operationCategory))
+        {
+            throw new ArgumentOutOfRangeException(nameof(operationCategory));
+        }
+
         OccurredAtUtc = occurredAtUtc;
         IsSuccessful = isSuccessful;
         Usage = usage;
+        OperationCategory = operationCategory;
     }
 
     public string ProviderId { get; }
@@ -96,10 +103,20 @@ public sealed record ProviderInferenceAttempt
 
     public ProviderReportedTokenUsage? Usage { get; }
 
+    public InferenceOperationCategory OperationCategory { get; }
+
     private static string Normalize(string value, string parameterName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
-        return value.Trim();
+        var normalized = value.Trim();
+        if (normalized.Length > ProviderQuotaPool.MaximumIdentifierLength)
+        {
+            throw new ArgumentOutOfRangeException(
+                parameterName,
+                $"Identifiers must not exceed {ProviderQuotaPool.MaximumIdentifierLength} characters.");
+        }
+
+        return normalized;
     }
 }
 
@@ -110,9 +127,28 @@ public enum UsageCompletionResult
 }
 
 /// <summary>
-/// Monthly view of one provider quota pool. SuccessfulTokens excludes failed attempts.
-/// ProviderReportedConsumedTokens includes reported usage from both successful and failed
-/// attempts because both may consume a provider allowance.
+/// Successful token counters for one operation category. ProviderReportedConsumedTokens
+/// includes successful and failed attempts because both may consume the shared provider quota.
+/// </summary>
+public sealed record UsageOperationTotals(
+    InferenceOperationCategory OperationCategory,
+    long SuccessfulInputTokens,
+    long SuccessfulOutputTokens,
+    long ProviderReportedConsumedTokens,
+    int SuccessfulResponses,
+    int UnknownUsageResponses)
+{
+    public long SuccessfulTokens =>
+        SuccessfulInputTokens > long.MaxValue - SuccessfulOutputTokens
+            ? long.MaxValue
+            : SuccessfulInputTokens + SuccessfulOutputTokens;
+}
+
+/// <summary>
+/// Snapshot of the current UTC month plus process-lifetime aggregates. The legacy
+/// SuccessfulTokens/Input/Output properties intentionally represent Generation only.
+/// Other operation categories are exposed in OperationBreakdown and do not inflate the 1B
+/// generation target.
 /// </summary>
 public sealed record UsagePoolSnapshot(
     string QuotaPoolId,
@@ -124,12 +160,23 @@ public sealed record UsagePoolSnapshot(
     long ReservedTokens,
     int SuccessfulResponses,
     int UnknownUsageResponses,
-    bool RequiresQuotaReconciliation)
+    bool RequiresQuotaReconciliation,
+    bool MonthlySnapshotAvailable,
+    IReadOnlyList<UsageOperationTotals> OperationBreakdown,
+    IReadOnlyList<UsageOperationTotals> ProcessLifetimeOperationBreakdown,
+    long ProcessLifetimeProviderReportedConsumedTokens,
+    int ProcessLifetimeUnknownUsageResponses)
 {
     public long SuccessfulTokens =>
         SuccessfulInputTokens > long.MaxValue - SuccessfulOutputTokens
             ? long.MaxValue
             : SuccessfulInputTokens + SuccessfulOutputTokens;
+
+    public long ProcessLifetimeSuccessfulGenerationTokens =>
+        ProcessLifetimeOperationBreakdown
+            .Where(static item => item.OperationCategory == InferenceOperationCategory.Generation)
+            .Select(static item => item.SuccessfulTokens)
+            .FirstOrDefault();
 }
 
 public interface IInferenceUsageLedger
@@ -139,6 +186,7 @@ public interface IInferenceUsageLedger
         FreeModelRoute route,
         ProviderQuotaPool pool,
         long maximumTokens,
+        InferenceOperationCategory operationCategory,
         DateTimeOffset reservedAtUtc);
 
     UsageCompletionResult CompleteReservation(
@@ -151,33 +199,42 @@ public interface IInferenceUsageLedger
 }
 
 /// <summary>
-/// Thread-safe, process-local usage ledger. It is deliberately not wired to application startup
-/// and does not claim persistence across restarts. Durable accounting requires a separately
-/// approved storage and data-protection design.
+/// Thread-safe, process-local usage ledger with hard collection bounds. Durable accounting
+/// requires a separately approved storage and data-protection design.
 /// </summary>
 public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
 {
+    public const int MaximumActiveReservations = 256;
+    public const int MaximumReservationsPerProvider = 32;
+    public const int MaximumRateSamplesPerPool = 1024;
+    public const int MaximumIdempotencyEntries = 4096;
+    public static readonly TimeSpan IdempotencyRetention = TimeSpan.FromMinutes(10);
+
     private readonly object _sync = new();
     private readonly Dictionary<string, Reservation> _reservations = new(StringComparer.Ordinal);
-    private readonly Dictionary<AttemptKey, ProviderInferenceAttempt> _attempts = new(new AttemptKeyComparer());
-    private readonly Dictionary<PoolPeriodKey, MonthlyState> _monthlyStates = new();
-    private readonly Dictionary<string, List<ProviderInferenceAttempt>> _recentAttempts =
-        new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<AttemptKey, IdempotencyEntry> _attempts = new(new AttemptKeyComparer());
+    private readonly Dictionary<string, PoolState> _poolStates = new(StringComparer.OrdinalIgnoreCase);
 
     public bool TryReserve(
         string reservationId,
         FreeModelRoute route,
         ProviderQuotaPool pool,
         long maximumTokens,
+        InferenceOperationCategory operationCategory,
         DateTimeOffset reservedAtUtc)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(reservationId);
+        ValidateIdentifier(reservationId, nameof(reservationId));
         ArgumentNullException.ThrowIfNull(route);
         ArgumentNullException.ThrowIfNull(pool);
 
         if (maximumTokens <= 0)
         {
             throw new ArgumentOutOfRangeException(nameof(maximumTokens));
+        }
+
+        if (!Enum.IsDefined(operationCategory))
+        {
+            throw new ArgumentOutOfRangeException(nameof(operationCategory));
         }
 
         EnsureUtc(reservedAtUtc, nameof(reservedAtUtc));
@@ -199,30 +256,49 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
 
         lock (_sync)
         {
-            if (_reservations.ContainsKey(reservationId))
+            PruneExpiredAttempts(reservedAtUtc);
+
+            if (_reservations.ContainsKey(reservationId) ||
+                _reservations.Count >= MaximumActiveReservations ||
+                _attempts.Count + _reservations.Count >= MaximumIdempotencyEntries)
             {
                 return false;
             }
 
-            var period = new PoolPeriodKey(NormalizePoolId(pool.PoolId), reservedAtUtc.Year, reservedAtUtc.Month);
-            var monthlyState = GetMonthlyState(period);
-            var activeReservations = _reservations.Values
+            var providerReservations = _reservations.Values.Count(reservation =>
+                StringComparer.OrdinalIgnoreCase.Equals(reservation.ProviderId, route.ProviderId));
+            if (providerReservations >= MaximumReservationsPerProvider)
+            {
+                return false;
+            }
+
+            if (!TryGetOrCreatePoolState(pool.PoolId, reservedAtUtc, out var state))
+            {
+                return false;
+            }
+
+            if (!state.AdvanceMonth(reservedAtUtc.Year, reservedAtUtc.Month))
+            {
+                return false;
+            }
+
+            var poolReservations = _reservations.Values
                 .Where(reservation => StringComparer.OrdinalIgnoreCase.Equals(reservation.PoolId, pool.PoolId))
                 .ToArray();
 
-            var reservedInMonth = activeReservations
+            var reservedInMonth = poolReservations
                 .Where(reservation => reservation.ReservedAtUtc.Year == reservedAtUtc.Year &&
                                       reservation.ReservedAtUtc.Month == reservedAtUtc.Month)
                 .Aggregate(0L, static (total, reservation) => SaturatingAdd(total, reservation.MaximumTokens));
 
             if (pool.MonthlyTokenLimit.HasValue)
             {
-                if (monthlyState.RequiresQuotaReconciliation)
+                if (state.Monthly.RequiresQuotaReconciliation)
                 {
                     return false;
                 }
 
-                var alreadyAllocated = SaturatingAdd(monthlyState.ProviderReportedConsumedTokens, reservedInMonth);
+                var alreadyAllocated = SaturatingAdd(state.Monthly.ProviderReportedConsumedTokens, reservedInMonth);
                 if (alreadyAllocated > pool.MonthlyTokenLimit.Value ||
                     maximumTokens > pool.MonthlyTokenLimit.Value - alreadyAllocated)
                 {
@@ -230,37 +306,35 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
                 }
             }
 
-            if (pool.MaxConcurrentRequests.HasValue &&
-                activeReservations.Length >= pool.MaxConcurrentRequests.Value)
+            var trackRate = pool.RequestsPerMinuteLimit.HasValue || pool.TokensPerMinuteLimit.HasValue;
+            PruneRateSamples(state, reservedAtUtc);
+            var trackedPoolReservations = poolReservations.Count(static reservation => reservation.TrackRateSample);
+
+            if (trackRate &&
+                state.RecentRateSamples.Count + trackedPoolReservations >= MaximumRateSamplesPerPool)
             {
                 return false;
             }
 
-            var recent = GetRecentAttempts(pool.PoolId, reservedAtUtc);
-            var recentReservations = activeReservations
-                .Where(reservation => reservation.ReservedAtUtc >= reservedAtUtc.AddMinutes(-1) &&
-                                      reservation.ReservedAtUtc <= reservedAtUtc)
-                .ToArray();
-
             if (pool.RequestsPerMinuteLimit.HasValue &&
-                recent.Count + recentReservations.Length >= pool.RequestsPerMinuteLimit.Value)
+                state.RecentRateSamples.Count + trackedPoolReservations >= pool.RequestsPerMinuteLimit.Value)
             {
                 return false;
             }
 
             if (pool.TokensPerMinuteLimit.HasValue)
             {
-                if (recent.Any(static attempt => attempt.Usage is null))
+                if (state.RecentRateSamples.Any(static sample => sample.Tokens is null))
                 {
                     return false;
                 }
 
-                var recentConsumed = recent.Aggregate(
+                var recentConsumed = state.RecentRateSamples.Aggregate(
                     0L,
-                    static (total, attempt) => SaturatingAdd(total, attempt.Usage!.TotalTokens));
-                var recentReserved = recentReservations.Aggregate(
-                    0L,
-                    static (total, reservation) => SaturatingAdd(total, reservation.MaximumTokens));
+                    static (total, sample) => SaturatingAdd(total, sample.Tokens!.Value));
+                var recentReserved = poolReservations
+                    .Where(static reservation => reservation.TrackRateSample)
+                    .Aggregate(0L, static (total, reservation) => SaturatingAdd(total, reservation.MaximumTokens));
                 var recentAllocated = SaturatingAdd(recentConsumed, recentReserved);
 
                 if (recentAllocated > pool.TokensPerMinuteLimit.Value ||
@@ -277,7 +351,9 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
                     route.ModelId,
                     pool.PoolId,
                     maximumTokens,
-                    reservedAtUtc));
+                    operationCategory,
+                    reservedAtUtc,
+                    trackRate));
             return true;
         }
     }
@@ -286,7 +362,7 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
         string reservationId,
         ProviderInferenceAttempt attempt)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(reservationId);
+        ValidateIdentifier(reservationId, nameof(reservationId));
         ArgumentNullException.ThrowIfNull(attempt);
 
         lock (_sync)
@@ -298,16 +374,17 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
 
             if (!StringComparer.OrdinalIgnoreCase.Equals(reservation.PoolId, attempt.QuotaPoolId) ||
                 !StringComparer.OrdinalIgnoreCase.Equals(reservation.ProviderId, attempt.ProviderId) ||
-                !StringComparer.OrdinalIgnoreCase.Equals(reservation.ModelId, attempt.ModelId))
+                !StringComparer.OrdinalIgnoreCase.Equals(reservation.ModelId, attempt.ModelId) ||
+                reservation.OperationCategory != attempt.OperationCategory)
             {
                 throw new InvalidOperationException(
-                    "Provider attempt identity does not match its reserved route and quota pool.");
+                    "Provider attempt identity or operation category does not match its reserved route.");
             }
 
             var attemptKey = new AttemptKey(attempt.ProviderId, attempt.AttemptId);
-            if (_attempts.TryGetValue(attemptKey, out var existingAttempt))
+            if (_attempts.TryGetValue(attemptKey, out var existingEntry))
             {
-                if (existingAttempt != attempt)
+                if (existingEntry.Attempt != attempt)
                 {
                     throw new InvalidOperationException(
                         "The provider attempt ID already exists with different usage data.");
@@ -317,44 +394,31 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
                 return UsageCompletionResult.Duplicate;
             }
 
-            var period = new PoolPeriodKey(
-                NormalizePoolId(attempt.QuotaPoolId),
-                attempt.OccurredAtUtc.Year,
-                attempt.OccurredAtUtc.Month);
-            var monthlyState = GetMonthlyState(period);
+            var state = _poolStates[NormalizePoolId(attempt.QuotaPoolId)];
+            state.ProcessLifetime.Record(attempt);
 
-            if (attempt.IsSuccessful)
+            if (!state.AdvanceMonth(attempt.OccurredAtUtc.Year, attempt.OccurredAtUtc.Month))
             {
-                monthlyState.SuccessfulResponses++;
-            }
-
-            if (attempt.Usage is { } usage)
-            {
-                monthlyState.ProviderReportedConsumedTokens =
-                    SaturatingAdd(monthlyState.ProviderReportedConsumedTokens, usage.TotalTokens);
-
-                if (attempt.IsSuccessful)
-                {
-                    monthlyState.SuccessfulInputTokens =
-                        SaturatingAdd(monthlyState.SuccessfulInputTokens, usage.InputTokens);
-                    monthlyState.SuccessfulOutputTokens =
-                        SaturatingAdd(monthlyState.SuccessfulOutputTokens, usage.OutputTokens);
-                }
+                // A late response for an older month cannot be represented in the single
+                // bounded current-month bucket. Keep lifetime totals, mark monthly accounting
+                // incomplete, and fail closed for further quota-limited selections.
+                state.Monthly.RequiresQuotaReconciliation = true;
             }
             else
             {
-                monthlyState.UnknownUsageResponses++;
-                monthlyState.RequiresQuotaReconciliation = true;
+                state.Monthly.Record(attempt);
             }
 
-            _attempts.Add(attemptKey, attempt);
-            if (!_recentAttempts.TryGetValue(attempt.QuotaPoolId, out var recent))
+            if (reservation.TrackRateSample)
             {
-                recent = [];
-                _recentAttempts.Add(attempt.QuotaPoolId, recent);
+                state.RecentRateSamples.Add(new RateSample(
+                    attempt.OccurredAtUtc,
+                    attempt.Usage?.TotalTokens));
             }
 
-            recent.Add(attempt);
+            _attempts.Add(
+                attemptKey,
+                new IdempotencyEntry(attempt, attempt.OccurredAtUtc + IdempotencyRetention));
             _reservations.Remove(reservationId);
             return UsageCompletionResult.Recorded;
         }
@@ -362,7 +426,7 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
 
     public bool CancelReservation(string reservationId)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(reservationId);
+        ValidateIdentifier(reservationId, nameof(reservationId));
 
         lock (_sync)
         {
@@ -372,63 +436,126 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
 
     public UsagePoolSnapshot GetSnapshot(string quotaPoolId, DateTimeOffset asOfUtc)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(quotaPoolId);
+        ValidateIdentifier(quotaPoolId, nameof(quotaPoolId));
         EnsureUtc(asOfUtc, nameof(asOfUtc));
 
         lock (_sync)
         {
-            var normalizedPoolId = NormalizePoolId(quotaPoolId);
-            var period = new PoolPeriodKey(normalizedPoolId, asOfUtc.Year, asOfUtc.Month);
-            var state = GetMonthlyState(period);
-            var reserved = _reservations.Values
-                .Where(reservation =>
-                    StringComparer.OrdinalIgnoreCase.Equals(reservation.PoolId, quotaPoolId) &&
-                    reservation.ReservedAtUtc.Year == asOfUtc.Year &&
-                    reservation.ReservedAtUtc.Month == asOfUtc.Month)
-                .Aggregate(0L, static (total, reservation) => SaturatingAdd(total, reservation.MaximumTokens));
+            if (!_poolStates.TryGetValue(NormalizePoolId(quotaPoolId), out var state))
+            {
+                return CreateEmptySnapshot(quotaPoolId, asOfUtc.Year, asOfUtc.Month);
+            }
+
+            var monthlyAvailable = state.AdvanceMonth(asOfUtc.Year, asOfUtc.Month);
+            var reserved = monthlyAvailable
+                ? _reservations.Values
+                    .Where(reservation =>
+                        StringComparer.OrdinalIgnoreCase.Equals(reservation.PoolId, quotaPoolId) &&
+                        reservation.ReservedAtUtc.Year == asOfUtc.Year &&
+                        reservation.ReservedAtUtc.Month == asOfUtc.Month)
+                    .Aggregate(0L, static (total, reservation) => SaturatingAdd(total, reservation.MaximumTokens))
+                : 0L;
+
+            var monthly = monthlyAvailable
+                ? state.Monthly.ToSnapshots()
+                : EmptyOperationSnapshots();
+            var processLifetime = state.ProcessLifetime.ToSnapshots();
+            var generation = monthly.First(static item =>
+                item.OperationCategory == InferenceOperationCategory.Generation);
 
             return new UsagePoolSnapshot(
                 quotaPoolId,
                 asOfUtc.Year,
                 asOfUtc.Month,
-                state.SuccessfulInputTokens,
-                state.SuccessfulOutputTokens,
-                state.ProviderReportedConsumedTokens,
+                generation.SuccessfulInputTokens,
+                generation.SuccessfulOutputTokens,
+                monthlyAvailable ? state.Monthly.ProviderReportedConsumedTokens : 0,
                 reserved,
-                state.SuccessfulResponses,
-                state.UnknownUsageResponses,
-                state.RequiresQuotaReconciliation);
+                monthlyAvailable ? state.Monthly.SuccessfulResponses : 0,
+                monthlyAvailable ? state.Monthly.UnknownUsageResponses : 0,
+                !monthlyAvailable || state.Monthly.RequiresQuotaReconciliation,
+                monthlyAvailable,
+                monthly,
+                processLifetime,
+                state.ProcessLifetime.ProviderReportedConsumedTokens,
+                state.ProcessLifetime.UnknownUsageResponses);
         }
     }
 
-    private List<ProviderInferenceAttempt> GetRecentAttempts(string poolId, DateTimeOffset nowUtc)
+    private bool TryGetOrCreatePoolState(string poolId, DateTimeOffset nowUtc, out PoolState state)
     {
-        if (!_recentAttempts.TryGetValue(poolId, out var attempts))
+        var normalized = NormalizePoolId(poolId);
+        if (_poolStates.TryGetValue(normalized, out state!))
         {
-            attempts = [];
-            _recentAttempts.Add(poolId, attempts);
-            return attempts;
+            return true;
         }
 
+        if (_poolStates.Count >= FreeRouteCatalog.MaximumQuotaPools)
+        {
+            state = null!;
+            return false;
+        }
+
+        state = new PoolState(nowUtc.Year, nowUtc.Month);
+        _poolStates.Add(normalized, state);
+        return true;
+    }
+
+    private void PruneExpiredAttempts(DateTimeOffset nowUtc)
+    {
+        foreach (var key in _attempts
+                     .Where(pair => pair.Value.RetainUntilUtc <= nowUtc)
+                     .Select(static pair => pair.Key)
+                     .ToArray())
+        {
+            _attempts.Remove(key);
+        }
+    }
+
+    private static void PruneRateSamples(PoolState state, DateTimeOffset nowUtc)
+    {
         var cutoff = nowUtc.AddMinutes(-1);
-        // Future-dated provider timestamps are retained conservatively rather than allowing
-        // clock skew to make a recent request disappear from rate-limit accounting.
-        attempts.RemoveAll(attempt => attempt.OccurredAtUtc < cutoff);
-        return attempts;
+        state.RecentRateSamples.RemoveAll(sample => sample.OccurredAtUtc < cutoff);
     }
 
-    private MonthlyState GetMonthlyState(PoolPeriodKey period)
+    private static UsagePoolSnapshot CreateEmptySnapshot(string poolId, int year, int month)
     {
-        if (!_monthlyStates.TryGetValue(period, out var state))
-        {
-            state = new MonthlyState();
-            _monthlyStates.Add(period, state);
-        }
-
-        return state;
+        var empty = EmptyOperationSnapshots();
+        return new UsagePoolSnapshot(
+            poolId,
+            year,
+            month,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            false,
+            true,
+            empty,
+            EmptyOperationSnapshots(),
+            0,
+            0);
     }
+
+    private static IReadOnlyList<UsageOperationTotals> EmptyOperationSnapshots() =>
+        Array.AsReadOnly(Enum.GetValues<InferenceOperationCategory>()
+            .Select(category => new UsageOperationTotals(category, 0, 0, 0, 0, 0))
+            .ToArray());
 
     private static string NormalizePoolId(string poolId) => poolId.Trim().ToUpperInvariant();
+
+    private static void ValidateIdentifier(string value, string parameterName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(value);
+        if (value.Trim().Length > ProviderQuotaPool.MaximumIdentifierLength)
+        {
+            throw new ArgumentOutOfRangeException(
+                parameterName,
+                $"Identifiers must not exceed {ProviderQuotaPool.MaximumIdentifierLength} characters.");
+        }
+    }
 
     private static long SaturatingAdd(long left, long right)
     {
@@ -448,14 +575,114 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
         }
     }
 
-    private sealed record Reservation(
-        string ProviderId,
-        string ModelId,
-        string PoolId,
-        long MaximumTokens,
-        DateTimeOffset ReservedAtUtc);
+    private sealed class PoolState(int year, int month)
+    {
+        public MonthlyCounters Monthly { get; private set; } = new(year, month);
 
-    private sealed class MonthlyState
+        public LifetimeCounters ProcessLifetime { get; } = new();
+
+        public List<RateSample> RecentRateSamples { get; } = [];
+
+        public bool AdvanceMonth(int year, int month)
+        {
+            var requestedPeriod = year * 12 + month;
+            var currentPeriod = Monthly.Year * 12 + Monthly.Month;
+            if (requestedPeriod < currentPeriod)
+            {
+                return false;
+            }
+
+            if (requestedPeriod > currentPeriod)
+            {
+                Monthly = new MonthlyCounters(year, month);
+            }
+
+            return true;
+        }
+    }
+
+    private sealed class MonthlyCounters(int year, int month) : UsageCounters
+    {
+        public int Year { get; } = year;
+
+        public int Month { get; } = month;
+    }
+
+    private sealed class LifetimeCounters : UsageCounters
+    {
+    }
+
+    private abstract class UsageCounters
+    {
+        private readonly OperationCounters[] _operations =
+            Enum.GetValues<InferenceOperationCategory>()
+                .Select(static _ => new OperationCounters())
+                .ToArray();
+
+        public long ProviderReportedConsumedTokens { get; private set; }
+
+        public int SuccessfulResponses { get; private set; }
+
+        public int UnknownUsageResponses { get; private set; }
+
+        public bool RequiresQuotaReconciliation { get; set; }
+
+        public void Record(ProviderInferenceAttempt attempt)
+        {
+            var operation = _operations[(int)attempt.OperationCategory];
+            if (attempt.IsSuccessful)
+            {
+                SuccessfulResponses = SaturatingIncrement(SuccessfulResponses);
+                operation.SuccessfulResponses = SaturatingIncrement(operation.SuccessfulResponses);
+            }
+
+            if (attempt.Usage is { } usage)
+            {
+                ProviderReportedConsumedTokens = SaturatingAdd(
+                    ProviderReportedConsumedTokens,
+                    usage.TotalTokens);
+                operation.ProviderReportedConsumedTokens = SaturatingAdd(
+                    operation.ProviderReportedConsumedTokens,
+                    usage.TotalTokens);
+
+                if (attempt.IsSuccessful)
+                {
+                    operation.SuccessfulInputTokens = SaturatingAdd(
+                        operation.SuccessfulInputTokens,
+                        usage.InputTokens);
+                    operation.SuccessfulOutputTokens = SaturatingAdd(
+                        operation.SuccessfulOutputTokens,
+                        usage.OutputTokens);
+                }
+            }
+            else
+            {
+                UnknownUsageResponses = SaturatingIncrement(UnknownUsageResponses);
+                operation.UnknownUsageResponses = SaturatingIncrement(operation.UnknownUsageResponses);
+                RequiresQuotaReconciliation = true;
+            }
+        }
+
+        public IReadOnlyList<UsageOperationTotals> ToSnapshots()
+        {
+            var snapshots = new UsageOperationTotals[_operations.Length];
+            for (var index = 0; index < _operations.Length; index++)
+            {
+                var operation = _operations[index];
+                snapshots[index] = new UsageOperationTotals(
+                    (InferenceOperationCategory)index,
+                    operation.SuccessfulInputTokens,
+                    operation.SuccessfulOutputTokens,
+                    operation.ProviderReportedConsumedTokens,
+                    operation.SuccessfulResponses,
+                    operation.UnknownUsageResponses);
+            }
+
+            return Array.AsReadOnly(snapshots);
+        }
+    }
+
+    private sealed class OperationCounters
     {
         public long SuccessfulInputTokens { get; set; }
 
@@ -466,11 +693,22 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
         public int SuccessfulResponses { get; set; }
 
         public int UnknownUsageResponses { get; set; }
-
-        public bool RequiresQuotaReconciliation { get; set; }
     }
 
-    private readonly record struct PoolPeriodKey(string PoolId, int Year, int Month);
+    private sealed record Reservation(
+        string ProviderId,
+        string ModelId,
+        string PoolId,
+        long MaximumTokens,
+        InferenceOperationCategory OperationCategory,
+        DateTimeOffset ReservedAtUtc,
+        bool TrackRateSample);
+
+    private sealed record RateSample(DateTimeOffset OccurredAtUtc, long? Tokens);
+
+    private sealed record IdempotencyEntry(
+        ProviderInferenceAttempt Attempt,
+        DateTimeOffset RetainUntilUtc);
 
     private readonly record struct AttemptKey(string ProviderId, string AttemptId);
 
@@ -485,4 +723,7 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
                 StringComparer.OrdinalIgnoreCase.GetHashCode(obj.ProviderId),
                 StringComparer.Ordinal.GetHashCode(obj.AttemptId));
     }
+
+    private static int SaturatingIncrement(int value) =>
+        value == int.MaxValue ? int.MaxValue : value + 1;
 }
