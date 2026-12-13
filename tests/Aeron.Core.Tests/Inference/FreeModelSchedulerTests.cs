@@ -434,7 +434,7 @@ public sealed class FreeModelSchedulerTests
 
         var providerLedger = new InMemoryInferenceUsageLedger();
         var sameProviderRoute = NewRoute("same-provider", "model", "pool");
-        for (var index = 0; index < InferenceUsageLedger.MaximumReservationsPerProvider; index++)
+        for (var index = 0; index < InMemoryInferenceUsageLedger.MaximumReservationsPerProvider; index++)
         {
             Assert.True(providerLedger.TryReserve(
                 $"provider-{index}",
