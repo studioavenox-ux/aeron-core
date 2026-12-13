@@ -96,7 +96,8 @@ public sealed class FreeModelScheduler
                 route.ApprovalStatus == FreeRouteApprovalStatus.ApprovedZeroCost &&
                 route.ConnectionState == ProviderRouteConnectionState.Connected &&
                 route.EvidenceStatus == CatalogEvidenceStatus.Current &&
-                route.EvidenceReviewedAtUtc <= nowUtc)
+                route.EvidenceReviewedAtUtc <= nowUtc &&
+                _catalog.GetProvider(route.ProviderId).IsEligibleAt(nowUtc))
             .Where(route =>
             {
                 var pool = _catalog.GetPool(route.QuotaPoolId);
