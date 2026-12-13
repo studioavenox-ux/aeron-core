@@ -17,7 +17,7 @@ The target is **1,000,000,000 provider-reported successful generation input-plus
 
 ### 1.1 External capacity evidence available on 2026-12-13
 
-The upstream OmniRoute documentation in release `v3.8.56` identifies its free-tier page as version 3.8.50 (`lastUpdated: 2026-11-24`). Its methodology says quota rows were checked against provider pages on 2026-11-23; the generated per-provider table is labeled as catalog-audited 2026-12-06. It describes:
+The upstream OmniRoute documentation in release `v3.8.56` identifies its free-tier page as version 3.8.50 (`lastUpdated: 2026-11-24`). Its methodology says quota rows were checked against provider pages on 2026-11-23; the separate per-provider free-tier section is labeled `catalog audited 2026-12-10`. These are distinct source dates. It describes:
 
 - approximately **135 million documented recurring free tokens/month** in the current catalog summary, counting each shared provider quota pool once;
 - a separate category of recurring free providers with no published token cap, which are rate/concurrency-limited and intentionally not added to the numeric headline;
@@ -117,24 +117,25 @@ The policy gate must independently verify the route's free classification and pr
 
 ## 4. Monthly target and operational dashboard
 
-The dashboard should show four separate metrics:
+While durable month-to-date accounting is blocked, the dashboard must not present process-local counters as calendar-month progress. The dashboard should show:
 
 | Metric | Meaning |
 |---|---|
-| Measured successful tokens this month | Provider-reported tokens from successful responses |
-| Documented connected recurring quota | Pool-deduplicated recurring quota for connected eligible providers |
-| Measured throughput of unquantified routes | Observed provider-reported usage from uncapped/unquantified routes |
-| Gap to 1B target | 1B minus measured successful tokens; never subtract theoretical capacity |
+| Successful generation tokens this process | Provider-reported successful `generation` tokens accumulated since this app process started; resets to zero on process exit/restart |
+| Documented connected recurring quota | Pool-deduplicated recurring quota for connected eligible providers, clearly labeled as catalog capacity rather than measured usage |
+| Process-local usage on unquantified routes | Observed provider-reported usage since process start; never converted into a published monthly quota |
+| 1B/month target progress | **Unavailable** until durable, auditable month-to-date accounting is separately authorized and implemented; do not calculate a monthly gap from process-local counters |
 
 Additional panels:
-- daily input/output token trend;
-- provider and model contribution;
+- input/output generation-token trend since process start, with an explicit reset label;
+- separate process-local retrieval, embedding and reranking usage;
+- provider and model contribution since process start;
 - shared pool remaining / reset time where officially available;
 - route uptime, latency and rate-limit events;
 - excluded provider reason (expired, paid, age-ineligible, region-gated, terms restriction, unconnected, or unsupported);
 - quota evidence date and next review date.
 
-The display must never combine catalog estimates and actual usage into a single number without a clear label. The product should say **"Target: 1B/month"**, not **"1B free tokens available"**, unless measured, eligible, connected capacity actually establishes that statement.
+The display must never combine catalog estimates and actual usage into a single number without a clear label. Until durable accounting is authorized, show **"Target: 1B generation tokens/month — month-to-date measurement unavailable"**, not a progress bar, remaining-month gap, or claim that the target is achieved. After an approved durable accounting implementation exists, a true calendar-month metric may be shown with its accounting period and source clearly identified.
 
 ## 5. Security, privacy and governance dependencies
 
@@ -210,7 +211,7 @@ Provider account eligibility must be respected, including the provider's minimum
 
 **Target accepted as a product objective:** 1B measured successful tokens per calendar month at ₹0.
 
-**Not accepted as a capacity claim:** available free quota is not currently verified at 1B/month. The upstream v3.8.56 free-tier page (catalog version 3.8.50; page updated 2026-11-24; methodology quota evidence checked 2026-11-23) reports approximately 135M/month in documented recurring quota pools, plus unquantified providers. This is catalog research, not connected/eligible capacity on this installation. The arithmetic gap to the 1B generation target is 865M/month, but it is not a forecast that additional free capacity exists.
+**Not accepted as a capacity claim:** available free quota is not currently verified at 1B/month. The upstream v3.8.56 free-tier page (catalog version 3.8.50; page updated 2026-11-24; methodology quota evidence checked 2026-11-23; separate per-provider free-tier section labeled catalog audited 2026-12-10) reports approximately 135M/month in documented recurring quota pools, plus unquantified providers. This is catalog research, not connected/eligible capacity on this installation. The arithmetic gap to the 1B generation target is 865M/month, but it is not a forecast that additional free capacity exists.
 
 **Implementation status:** design only. No gateway credentials were read, no external provider was contacted, no local OmniRoute resource was changed, and no runtime integration was enabled.
 
@@ -235,3 +236,12 @@ Codex reviewed Mission 18 commit `9097be9` and raised four documentation finding
 4. **Bounded memory:** the design uses aggregate counters, bounded in-flight reservations, bounded retry-window idempotency, fixed-capacity rate windows, and capped aggregate cardinality. Saturation fails closed or marks accounting incomplete; per-request history must never grow without bound.
 
 The current Mission 19 draft implementation contains per-attempt and monthly-state dictionaries that grow with traffic and does not yet classify usage by operation. Those gaps must be fixed in Mission 19 before its implementation PR can be accepted. This Mission 18 document specifies the required design but does not modify Mission 19 source. No provider calls, credentials, durable writes, or OmniRoute changes are made by this documentation revision.
+
+## 11. Codex review corrections — dashboard semantics and catalog date — 2026-12-13
+
+Codex reviewed commit `db6437f` and identified two further documentation findings. This revision addresses both:
+
+1. **Current-process versus calendar-month totals:** the dashboard no longer labels process-local counters as "this month" and no longer calculates a 1B calendar-month gap from counters that reset on process exit/restart. It now labels successful generation usage as current-process data, separates retrieval/embedding/reranking, and reports month-to-date progress as unavailable until durable accounting is separately authorized and implemented.
+2. **Catalog audit date:** the upstream source has distinct dates. The page metadata says `lastUpdated: 2026-11-24`; the quota methodology says provider quota rows were checked on `2026-11-23`; the separate per-provider free-tier section heading says `catalog audited 2026-12-10`. This document now reports those dates separately and corrects the prior `2026-12-06` label.
+
+This is a documentation-only correction. It does not authorize a durable ledger, storage migration, provider connection, or live inference dispatch.
