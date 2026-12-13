@@ -5,7 +5,7 @@
 **Default branch:** `main`  
 **Baseline commit:** `505baadc4607f15ba085186137777b870dc7df27`  
 **Mission branch:** `arena/mission-17-repository-baseline`  
-**Mission status:** Baseline committed on an isolated branch; PR #19 is open and ready for review. PR head `4447054` passed Windows CI; the follow-up review corrections in this commit require fresh-head verification.
+**Mission status:** Baseline committed on an isolated branch; PR #19 is open and ready for review. The previous PR head `7962910` passed Windows CI; this follow-up documentation correction requires fresh-head verification.
 
 > This is a dated engineering baseline, not an Owner decision, security acceptance, release declaration, or implementation authorization.
 
@@ -102,17 +102,19 @@ Rust Core Phase 1 likewise requires its own Owner gate and separate implementati
 
 ## 8. Recommended execution order
 
-1. **Governance and source-of-truth closure:** resolve the public/private conflict and choose branch protection/review rules; reconcile the two open PRs; classify stale branches. These actions require explicit Owner choices and appropriate GitHub permissions.
+1. **Governance and source-of-truth closure:** resolve the public/private conflict and choose branch protection/review rules; reconcile open PRs; classify stale branches. These actions require explicit Owner choices and appropriate GitHub permissions.
 2. **M2 security decisions and acceptance:** resolve D2 entries in dependency order, obtain separate implementation authorization, implement only approved work, and collect current-SHA Windows CI plus security evidence.
-3. **Rust Core Gate A / Gate B:** review the corrected design, record Owner decisions, verify toolchain/ABI/packaging prerequisites, then obtain separate implementation authorization before writing Rust code.
-4. **Remote AI gateway:** design a fail-closed OmniRoute client without altering OmniRoute; validate provider availability and no-paid-fallback behavior.
-5. **M5 — Contextual memory:** complete the M5 memory work and acceptance gate before starting M6 or M7 implementation. Resolve the required D2-10 / D2-11 and storage, encryption, key-custody, recovery and backup decisions; obtain separate implementation authorization; then implement and validate only the approved scope. Under the Owner-confirmed OD-8(a) hold, production persistence stays Disabled until every required decision, evidence item and separate implementation authorization is complete. Until then, M5 remains blocked at its implementation gate and M6/M7 work must remain design-only.
-6. **M6 — Multi-agent engine:** only after M5's documented prerequisite and acceptance gate are complete, implement first-party agent lifecycle, coordination, cancellation, isolation, authority checks and audit integration.
-7. **M7 — Tool execution:** only after M5 and M6 prerequisites are complete, introduce a narrow capability model and explicit pre-dispatch approvals; keep consequential actions disabled until the complete security boundary is accepted.
-8. **Voice and UX:** add speech input/output and polish the WPF shell without compromising responsiveness, privacy, or resource constraints.
-9. **Release qualification:** current-SHA CI, package provenance, interactive APEX verification, accessibility/usability review, recovery drills, and formal Owner acceptance.
+3. **Rust Core Gate A / Gate B (separate workstream):** review the corrected design, record its Owner decisions, and verify toolchain/ABI/packaging prerequisites. Rust implementation remains separately gated and is not a prerequisite substitution for the M3–M11 roadmap.
+4. **M3 — Remote-only model gateway:** after M2 and the pre-M3 Owner decisions, implement and validate the approved OmniRoute CLIENT_API integration, the ₹0 provider/model allowlist, G1 quota controls, and pre-wire G2 disclosure controls. Keep all real dispatch blocked until the exact endpoint, provider eligibility, credential custody, and data-disclosure approvals are recorded. Do not modify the existing OmniRoute installation.
+5. **M4 — AERON Core v1 vertical command slice and U-2 adaptive modes:** complete the M4 slice and acceptance evidence after M2/M3. The official Blueprint lists M4 as a prerequisite for M5.
+6. **M5 — Contextual memory:** begin implementation only after M2 and M4 gates are complete and the memory design, retrieval choice, D2-10/D2-11 data-protection decisions, encryption engine, key custody, recovery, backup and retention policies have been explicitly resolved with separate implementation authorization. Until then, production persistence remains Disabled; the base-branch M2 register describes that posture as the current recommendation/default, not as a D2-11 resolution.
+7. **M6 — Multi-agent engine:** only after M4 and M5 acceptance, implement first-party agent lifecycle, coordination, cancellation, isolation, authority checks and audit integration.
+8. **M7 — Controlled tool execution:** only after M2, M5 and M6 prerequisites, implement the approved compiled tool catalogue, capability checks and pre-dispatch approvals. Keep consequential execution disabled until its security gates are accepted.
+9. **M8 — Voice:** select and approve a ₹0 remote STT/TTS route before implementing voice interaction.
+10. **M9/M10 — Command Centre and virtual HQ:** deliver the native WPF command centre and then avatars/virtual HQ only after their documented M5–M8 dependencies and APEX performance evidence.
+11. **M11 — Release qualification:** complete current-SHA CI, package provenance, interactive APEX verification, security hardening, soak profiling, recovery drills, installer validation and formal Owner acceptance.
 
-This is a proposed dependency order, not an approved change to the official milestone plan.
+This is a proposed execution handoff aligned to the dependency order in docs/architecture/BLUEPRINT.md §4. It does not authorize any milestone or implementation. The separate unmerged Mission 21 draft PR #23 records the Project Owner's scoped hold-only response for OD-8(a); that response does not resolve D2-10/D2-11 or authorize storage implementation. This Mission 17 baseline remains anchored to main and does not treat the unmerged record as a decision on main.
 
 ## 9. Mission 17 acceptance criteria
 
@@ -124,7 +126,7 @@ This is a proposed dependency order, not an approved change to the official mile
 - [x] New Mission 17 branch created from verified `main` HEAD `505baadc4607f15ba085186137777b870dc7df27`.
 - [ ] Baseline reviewed and accepted by the Project Owner.
 - [x] Draft PR #19 opened against `main`; no merge performed.
-- [x] Previous PR head `444705466d50a6bd895716dd8936eded9ea474c0` passed Windows x64 / .NET 10 CI in both PR run [49075984176](https://github.com/studioavenox-ux/aeron-core/actions/runs/49075984176) and push run [49075980486](https://github.com/studioavenox-ux/aeron-core/actions/runs/49075980486); both runs tested the same commit and passed build, automated tests, native publish, render and layout-audit checks. The follow-up correction commit created by this update requires its own CI verification before merge.
+- [x] Previous PR head `79629106796b3f90ac03845c5ac6342719630f44` passed Windows x64 / .NET 10 CI in both PR run [49076748145](https://github.com/studioavenox-ux/aeron-core/actions/runs/49076748145) and push run [49076743089](https://github.com/studioavenox-ux/aeron-core/actions/runs/49076743089); both runs tested the same commit and passed build, automated tests, native publish, render and layout-audit checks. This follow-up documentation correction is a new commit and requires its own CI verification before merge.
 
 ## 10. Execution record and limitations
 
@@ -137,7 +139,9 @@ Verified:
 - No existing pull request was merged or closed.
 - No repository settings or security policies were changed.
 
-Mission 17 PR: https://github.com/studioavenox-ux/aeron-core/pull/19. At the initial report revision, PR-head Windows CI was pending; subsequent results and later-head qualifications are recorded in §§11–12.\n\nThe baseline is a snapshot taken on 2026-12-13. Before later implementation, re-fetch `main`, open PRs, the M2 decision register, and CI state; do not rely on stale branch names or reports when live GitHub state differs.
+Mission 17 PR: https://github.com/studioavenox-ux/aeron-core/pull/19. At the initial report revision, PR-head Windows CI was pending; subsequent results and later-head qualifications are recorded in §§11–13.
+
+The baseline is a snapshot taken on 2026-12-13. Before later implementation, re-fetch `main`, open PRs, the M2 decision register, and CI state; do not rely on stale branch names or reports when live GitHub state differs.
 
 ## 11. Post-creation verification addendum — 2026-12-13
 
@@ -154,9 +158,12 @@ The CI result validates the PR head in GitHub Actions; it does not replace the p
 
 ## 12. Codex review corrections — 2026-12-13
 
-Codex completed a code review of PR head `444705466d50a6bd895716dd8936eded9ea474c0` and raised two P2 documentation findings:
+Codex completed a review of PR head 444705466d50a6bd895716dd8936eded9ea474c0 and raised two P2 documentation findings. Those corrections were made in PR head 7962910 and that commit passed both Windows CI runs recorded above.
 
-1. **CI evidence qualification:** the prior addendum identified a successful run on `b5c6424` while the PR had already advanced. The later runs [49075984176](https://github.com/studioavenox-ux/aeron-core/actions/runs/49075984176) (`pull_request`) and [49075980486](https://github.com/studioavenox-ux/aeron-core/actions/runs/49075980486) (`push`) both completed successfully on the same PR head `4447054`. The acceptance record above now identifies both runs and their exact tested commit.
-2. **Roadmap sequencing:** the proposed execution order now places M5 contextual memory and its acceptance gate before M6 agents and M7 tool execution, matching §4 of `docs/architecture/BLUEPRINT.md`. Because the Owner-confirmed OD-8(a) hold and D2-10 / D2-11 blockers remain, M5 production persistence stays Disabled; M6/M7 implementation remains blocked until M5's prerequisite gate is complete.
+A subsequent Codex review of 7962910 identified three further documentation findings:
 
-This revision addresses the two review comments in the document. It advances the PR head beyond `4447054`; fresh Windows CI and a fresh review of this new head are required before merge. No code or runtime behavior changed.
+1. **Roadmap dependencies:** the M5 step omitted M3 and M4. This revision now places M3 gateway and M4 core-slice design/acceptance before M5, matching §4 of docs/architecture/BLUEPRINT.md. M6 and M7 remain after M5.
+2. **OD-8 wording:** this Mission 17 branch is based on main, where the M2 register and data-protection proposal describe the Disabled posture as the current default/recommendation and do not record an OD-8 Owner resolution. The separate scoped hold-only Owner response is documented on the unmerged Mission 21 draft branch in PR #23; that later record is not imported into this main-based baseline and does not resolve D2-10 or D2-11. This report therefore does not label OD-8 as resolved or approved.
+3. **Markdown paragraph break:** the literal escaped newline markers after the PR link have been replaced with actual line breaks.
+
+The present revision advances the PR head beyond 7962910. Its Windows CI and fresh Codex review must be checked against the new exact head before merge. No source code, runtime behavior, or production storage mode changed.
