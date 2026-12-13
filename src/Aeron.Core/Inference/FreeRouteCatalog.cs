@@ -267,8 +267,16 @@ public sealed class FreeRouteCatalog
         ArgumentNullException.ThrowIfNull(quotaPools);
         ArgumentNullException.ThrowIfNull(routes);
 
-        var poolList = quotaPools.ToArray();
-        var routeList = routes.ToArray();
+        var poolList = MaterializeBounded(
+            quotaPools,
+            MaximumQuotaPools,
+            nameof(quotaPools),
+            "quota pools");
+        var routeList = MaterializeBounded(
+            routes,
+            MaximumRoutes,
+            nameof(routes),
+            "model routes");
 
         if (poolList.Length == 0)
         {
@@ -329,6 +337,28 @@ public sealed class FreeRouteCatalog
         QuotaPools = Array.AsReadOnly(poolList);
         Routes = Array.AsReadOnly(routeList);
         _pools = new ReadOnlyDictionary<string, ProviderQuotaPool>(poolMap);
+    }
+
+    private static T[] MaterializeBounded<T>(
+        IEnumerable<T> source,
+        int maximumCount,
+        string parameterName,
+        string itemName)
+    {
+        var items = new List<T>(maximumCount);
+        foreach (var item in source)
+        {
+            if (items.Count == maximumCount)
+            {
+                throw new ArgumentOutOfRangeException(
+                    parameterName,
+                    $"A catalog may contain at most {maximumCount} {itemName}.");
+            }
+
+            items.Add(item);
+        }
+
+        return items.ToArray();
     }
 
     public string CatalogVersion { get; }
