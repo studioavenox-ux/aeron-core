@@ -38,6 +38,141 @@ public enum CatalogEvidenceStatus
     Current = 2
 }
 
+public enum ProviderTermsReviewStatus
+{
+    Unreviewed = 0,
+    Allowed = 1,
+    Caution = 2,
+    Avoid = 3
+}
+
+public enum ProviderProxyUseStatus
+{
+    Unreviewed = 0,
+    Permitted = 1,
+    Restricted = 2,
+    Prohibited = 3
+}
+
+public enum ProviderAccountEligibilityStatus
+{
+    Unknown = 0,
+    VerifiedEligible = 1,
+    GuardianConsentRequired = 2,
+    Ineligible = 3
+}
+
+public enum ProviderRegionEligibilityStatus
+{
+    Unknown = 0,
+    AvailableInUserRegion = 1,
+    Restricted = 2
+}
+
+public enum ProviderZeroCostStatus
+{
+    Unknown = 0,
+    VerifiedZeroCost = 1,
+    PaymentMethodRequired = 2,
+    DepositRequired = 3,
+    Paid = 4
+}
+
+/// <summary>
+/// Compliance evidence for one provider. The scheduler selects a provider only when every
+/// gate is explicitly positive. Unknown, caution, guardian-required, payment-gated and
+/// region-restricted profiles are never treated as eligible.
+/// </summary>
+public sealed class ProviderEligibilityProfile
+{
+    public ProviderEligibilityProfile(
+        string providerId,
+        ProviderTermsReviewStatus termsStatus,
+        ProviderProxyUseStatus proxyUseStatus,
+        ProviderAccountEligibilityStatus accountEligibilityStatus,
+        ProviderRegionEligibilityStatus regionEligibilityStatus,
+        ProviderZeroCostStatus zeroCostStatus,
+        CatalogEvidenceStatus evidenceStatus,
+        DateTimeOffset evidenceReviewedAtUtc,
+        Uri officialTermsEvidenceUri,
+        Uri officialFreeOfferEvidenceUri)
+    {
+        ProviderId = ProviderQuotaPool.NormalizeIdentifier(providerId, nameof(providerId));
+        ValidateEnum(termsStatus, nameof(termsStatus));
+        ValidateEnum(proxyUseStatus, nameof(proxyUseStatus));
+        ValidateEnum(accountEligibilityStatus, nameof(accountEligibilityStatus));
+        ValidateEnum(regionEligibilityStatus, nameof(regionEligibilityStatus));
+        ValidateEnum(zeroCostStatus, nameof(zeroCostStatus));
+        ValidateEnum(evidenceStatus, nameof(evidenceStatus));
+
+        if (evidenceReviewedAtUtc.Offset != TimeSpan.Zero)
+        {
+            throw new ArgumentException("Provider evidence timestamp must be UTC.", nameof(evidenceReviewedAtUtc));
+        }
+
+        ValidateEvidenceUri(officialTermsEvidenceUri, nameof(officialTermsEvidenceUri));
+        ValidateEvidenceUri(officialFreeOfferEvidenceUri, nameof(officialFreeOfferEvidenceUri));
+
+        TermsStatus = termsStatus;
+        ProxyUseStatus = proxyUseStatus;
+        AccountEligibilityStatus = accountEligibilityStatus;
+        RegionEligibilityStatus = regionEligibilityStatus;
+        ZeroCostStatus = zeroCostStatus;
+        EvidenceStatus = evidenceStatus;
+        EvidenceReviewedAtUtc = evidenceReviewedAtUtc;
+        OfficialTermsEvidenceUri = officialTermsEvidenceUri;
+        OfficialFreeOfferEvidenceUri = officialFreeOfferEvidenceUri;
+    }
+
+    public string ProviderId { get; }
+
+    public ProviderTermsReviewStatus TermsStatus { get; }
+
+    public ProviderProxyUseStatus ProxyUseStatus { get; }
+
+    public ProviderAccountEligibilityStatus AccountEligibilityStatus { get; }
+
+    public ProviderRegionEligibilityStatus RegionEligibilityStatus { get; }
+
+    public ProviderZeroCostStatus ZeroCostStatus { get; }
+
+    public CatalogEvidenceStatus EvidenceStatus { get; }
+
+    public DateTimeOffset EvidenceReviewedAtUtc { get; }
+
+    public Uri OfficialTermsEvidenceUri { get; }
+
+    public Uri OfficialFreeOfferEvidenceUri { get; }
+
+    internal bool IsEligibleAt(DateTimeOffset nowUtc) =>
+        EvidenceStatus == CatalogEvidenceStatus.Current &&
+        EvidenceReviewedAtUtc <= nowUtc &&
+        TermsStatus == ProviderTermsReviewStatus.Allowed &&
+        ProxyUseStatus == ProviderProxyUseStatus.Permitted &&
+        AccountEligibilityStatus == ProviderAccountEligibilityStatus.VerifiedEligible &&
+        RegionEligibilityStatus == ProviderRegionEligibilityStatus.AvailableInUserRegion &&
+        ZeroCostStatus == ProviderZeroCostStatus.VerifiedZeroCost;
+
+    private static void ValidateEnum<TEnum>(TEnum value, string parameterName)
+        where TEnum : struct, Enum
+    {
+        if (!Enum.IsDefined(value))
+        {
+            throw new ArgumentOutOfRangeException(parameterName);
+        }
+    }
+
+    private static void ValidateEvidenceUri(Uri uri, string parameterName)
+    {
+        ArgumentNullException.ThrowIfNull(uri);
+        if (!uri.IsAbsoluteUri ||
+            !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException("Provider evidence must use an absolute HTTPS URI.", parameterName);
+        }
+    }
+}
+
 /// <summary>
 /// Quota limits apply to a provider quota pool, not to each model ID. Nullable limits mean
 /// the provider has not published a numeric limit; they do not mean unlimited service.
@@ -224,11 +359,13 @@ public sealed class FreeModelRoute
 public sealed class FreeRouteCatalog
 {
     private readonly IReadOnlyDictionary<string, ProviderQuotaPool> _pools;
+    private readonly IReadOnlyDictionary<string, ProviderEligibilityProfile> _providers;
 
     public FreeRouteCatalog(
         string catalogVersion,
         DateTimeOffset createdAtUtc,
         IEnumerable<ProviderQuotaPool> quotaPools,
+        IEnumerable<ProviderEligibilityProfile> providerProfiles,
         IEnumerable<FreeModelRoute> routes)
     {
         CatalogVersion = ProviderQuotaPool.NormalizeIdentifier(catalogVersion, nameof(catalogVersion));
@@ -239,9 +376,11 @@ public sealed class FreeRouteCatalog
         }
 
         ArgumentNullException.ThrowIfNull(quotaPools);
+        ArgumentNullException.ThrowIfNull(providerProfiles);
         ArgumentNullException.ThrowIfNull(routes);
 
         var poolList = quotaPools.ToArray();
+        var providerList = providerProfiles.ToArray();
         var routeList = routes.ToArray();
 
         if (poolList.Length == 0)
@@ -249,9 +388,24 @@ public sealed class FreeRouteCatalog
             throw new ArgumentException("At least one quota pool is required.", nameof(quotaPools));
         }
 
+        if (providerList.Length == 0)
+        {
+            throw new ArgumentException("At least one provider eligibility profile is required.", nameof(providerProfiles));
+        }
+
         if (routeList.Length == 0)
         {
             throw new ArgumentException("At least one model route is required.", nameof(routes));
+        }
+
+        var providerMap = new Dictionary<string, ProviderEligibilityProfile>(StringComparer.OrdinalIgnoreCase);
+        foreach (var provider in providerList)
+        {
+            ArgumentNullException.ThrowIfNull(provider);
+            if (!providerMap.TryAdd(provider.ProviderId, provider))
+            {
+                throw new ArgumentException($"Duplicate provider profile ID '{provider.ProviderId}'.", nameof(providerProfiles));
+            }
         }
 
         var poolMap = new Dictionary<string, ProviderQuotaPool>(StringComparer.OrdinalIgnoreCase);
@@ -276,6 +430,13 @@ public sealed class FreeRouteCatalog
                     nameof(routes));
             }
 
+            if (!providerMap.ContainsKey(route.ProviderId))
+            {
+                throw new ArgumentException(
+                    $"Route '{route.ProviderId}/{route.ModelId}' has no provider eligibility profile.",
+                    nameof(routes));
+            }
+
             var routeKey = $"{route.ProviderId}\u001f{route.ModelId}";
             if (!routeKeys.Add(routeKey))
             {
@@ -287,8 +448,10 @@ public sealed class FreeRouteCatalog
 
         CreatedAtUtc = createdAtUtc;
         QuotaPools = Array.AsReadOnly(poolList);
+        ProviderProfiles = Array.AsReadOnly(providerList);
         Routes = Array.AsReadOnly(routeList);
         _pools = new ReadOnlyDictionary<string, ProviderQuotaPool>(poolMap);
+        _providers = new ReadOnlyDictionary<string, ProviderEligibilityProfile>(providerMap);
     }
 
     public string CatalogVersion { get; }
@@ -296,6 +459,8 @@ public sealed class FreeRouteCatalog
     public DateTimeOffset CreatedAtUtc { get; }
 
     public IReadOnlyList<ProviderQuotaPool> QuotaPools { get; }
+
+    public IReadOnlyList<ProviderEligibilityProfile> ProviderProfiles { get; }
 
     public IReadOnlyList<FreeModelRoute> Routes { get; }
 
@@ -305,6 +470,14 @@ public sealed class FreeRouteCatalog
         return _pools.TryGetValue(poolId.Trim(), out var pool)
             ? pool
             : throw new KeyNotFoundException($"Quota pool '{poolId}' is not present in catalog '{CatalogVersion}'.");
+    }
+
+    public ProviderEligibilityProfile GetProvider(string providerId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
+        return _providers.TryGetValue(providerId.Trim(), out var provider)
+            ? provider
+            : throw new KeyNotFoundException($"Provider '{providerId}' is not present in catalog '{CatalogVersion}'.");
     }
 }
 
