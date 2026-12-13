@@ -121,15 +121,15 @@ While durable month-to-date accounting is blocked, the dashboard must not presen
 
 | Metric | Meaning |
 |---|---|
-| Successful generation tokens this process | Provider-reported successful `generation` tokens accumulated since this app process started; resets to zero on process exit/restart |
+| Successful generation tokens this process | Provider-reported successful `generation` tokens accumulated over the lifetime of this app process, including across calendar-month boundaries; resets to zero only on process exit/restart |
 | Documented connected recurring quota | Pool-deduplicated recurring quota for connected eligible providers, clearly labeled as catalog capacity rather than measured usage |
-| Process-local usage on unquantified routes | Observed provider-reported usage since process start; never converted into a published monthly quota |
+| Process-local usage on unquantified routes | Observed provider-reported usage over the lifetime of this app process, including across calendar-month boundaries; never converted into a published monthly quota |
 | 1B/month target progress | **Unavailable** until durable, auditable month-to-date accounting is separately authorized and implemented; do not calculate a monthly gap from process-local counters |
 
 Additional panels:
-- input/output generation-token trend since process start, with an explicit reset label;
-- separate process-local retrieval, embedding and reranking usage;
-- provider and model contribution since process start;
+- input/output generation-token trend over the process lifetime, with an explicit reset-on-process-exit label;
+- separate process-lifetime retrieval, embedding and reranking usage;
+- provider and model contribution over the process lifetime;
 - shared pool remaining / reset time where officially available;
 - route uptime, latency and rate-limit events;
 - excluded provider reason (expired, paid, age-ineligible, region-gated, terms restriction, unconnected, or unsupported);
@@ -166,7 +166,7 @@ Provider account eligibility must be respected, including the provider's minimum
 - Use aggregate counters rather than retaining a record for every request. Aggregate by a bounded, validated set of dimensions (operation, provider, model, quota pool, accounting month, outcome).
 - Bound every in-memory collection: active reservations have a global and per-provider cap; recent rate-limit history uses fixed-capacity rolling windows; idempotency keys are retained only for a documented bounded retry horizon; monthly aggregate-key cardinality is capped by the approved catalog and a hard ceiling. Do not keep an unbounded all-attempt dictionary or per-request history.
 - When any capacity bound is reached, fail closed for new reservations or mark accounting incomplete and stop presenting the total as authoritative. Never silently evict unexpired idempotency keys or discard usage while continuing to claim exact totals.
-- On month rollover, discard prior-month process-local aggregates; on process exit/restart, all counters are lost. Label the UI as current-process usage, not durable month-to-date usage.
+- Maintain two bounded aggregate views: (a) process-lifetime totals, which remain intact across calendar-month boundaries and reset only on process exit/restart; and (b) a separate current-calendar-month process-local bucket, which resets at month rollover and is never represented as a complete month-to-date total. The dashboard may show process-lifetime totals with the process-start timestamp; it must not present the partial current-month bucket as true calendar-month progress. On process exit/restart, all in-memory counters are lost.
 - Do not create or write a file, SQLite table, separate database, backup, or persistent telemetry store. Durable usage accounting remains blocked by D2-11 and the applicable Mission 21 storage decisions and requires separate Owner authorization.
 - Add tests for operation-category separation, aggregation cardinality, reservation and idempotency caps, rolling-window bounds, overflow/fail-closed behavior, missing usage, duplicate responses, cached-token accounting, retries, month boundaries, and shared quota pools.
 - Keep the feature disconnected from any live provider.
@@ -245,3 +245,14 @@ Codex reviewed commit `db6437f` and identified two further documentation finding
 2. **Catalog audit date:** the upstream source has distinct dates. The page metadata says `lastUpdated: 2026-11-24`; the quota methodology says provider quota rows were checked on `2026-11-23`; the separate per-provider free-tier section heading says `catalog audited 2026-12-10`. This document now reports those dates separately and corrects the prior `2026-12-06` label.
 
 This is a documentation-only correction. It does not authorize a durable ledger, storage migration, provider connection, or live inference dispatch.
+
+## 12. Codex review correction — process-lifetime totals across month rollover — 2026-12-13
+
+Codex reviewed commit `55d8815` and found that the document said process-local aggregates were discarded at month rollover while the dashboard described totals as accumulating since process start. This revision removes that ambiguity:
+
+- Process-lifetime aggregate counters remain intact across month boundaries and reset only when the application process exits/restarts.
+- A separate bounded calendar-month bucket resets at the month boundary, but is partial process-local data and is never presented as complete month-to-date progress.
+- The 1B/month target-progress metric remains unavailable until durable, auditable month-to-date accounting is separately authorized and implemented.
+- The additional aggregate views remain subject to the hard cardinality cap and fail-closed saturation behavior already specified in Phase B.
+
+Documentation-only correction; no source code, durable storage, provider access, or OmniRoute configuration is changed.
