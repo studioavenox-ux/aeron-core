@@ -381,7 +381,7 @@ public sealed class FreeModelSchedulerTests
         var profiles = providerProfiles ?? routeList
             .Select(static route => route.ProviderId)
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Select(NewProvider)
+            .Select(static providerId => NewProvider(providerId))
             .ToArray();
         var catalog = new FreeRouteCatalog("test-catalog", clock.UtcNow, pools, profiles, routeList);
         return new FreeModelScheduler(catalog, actualLedger, clock);
