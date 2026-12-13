@@ -39,6 +39,42 @@ public sealed class FreeModelSchedulerTests
         Assert.Equal("model-valid", result.Selection.Route.ModelId);
     }
 
+    [Theory]
+    [InlineData(ProviderTermsReviewStatus.Caution, ProviderProxyUseStatus.Permitted, ProviderAccountEligibilityStatus.VerifiedEligible, ProviderRegionEligibilityStatus.AvailableInUserRegion, ProviderZeroCostStatus.VerifiedZeroCost, CatalogEvidenceStatus.Current)]
+    [InlineData(ProviderTermsReviewStatus.Allowed, ProviderProxyUseStatus.Restricted, ProviderAccountEligibilityStatus.VerifiedEligible, ProviderRegionEligibilityStatus.AvailableInUserRegion, ProviderZeroCostStatus.VerifiedZeroCost, CatalogEvidenceStatus.Current)]
+    [InlineData(ProviderTermsReviewStatus.Allowed, ProviderProxyUseStatus.Permitted, ProviderAccountEligibilityStatus.GuardianConsentRequired, ProviderRegionEligibilityStatus.AvailableInUserRegion, ProviderZeroCostStatus.VerifiedZeroCost, CatalogEvidenceStatus.Current)]
+    [InlineData(ProviderTermsReviewStatus.Allowed, ProviderProxyUseStatus.Permitted, ProviderAccountEligibilityStatus.VerifiedEligible, ProviderRegionEligibilityStatus.Restricted, ProviderZeroCostStatus.VerifiedZeroCost, CatalogEvidenceStatus.Current)]
+    [InlineData(ProviderTermsReviewStatus.Allowed, ProviderProxyUseStatus.Permitted, ProviderAccountEligibilityStatus.VerifiedEligible, ProviderRegionEligibilityStatus.AvailableInUserRegion, ProviderZeroCostStatus.PaymentMethodRequired, CatalogEvidenceStatus.Current)]
+    [InlineData(ProviderTermsReviewStatus.Allowed, ProviderProxyUseStatus.Permitted, ProviderAccountEligibilityStatus.VerifiedEligible, ProviderRegionEligibilityStatus.AvailableInUserRegion, ProviderZeroCostStatus.VerifiedZeroCost, CatalogEvidenceStatus.Stale)]
+    public void Scheduler_RejectsProviderWhenAnyComplianceGateIsNotExplicitlySatisfied(
+        ProviderTermsReviewStatus terms,
+        ProviderProxyUseStatus proxy,
+        ProviderAccountEligibilityStatus account,
+        ProviderRegionEligibilityStatus region,
+        ProviderZeroCostStatus cost,
+        CatalogEvidenceStatus evidence)
+    {
+        var pool = NewPool("pool");
+        var provider = NewProvider(
+            "provider",
+            termsStatus: terms,
+            proxyUseStatus: proxy,
+            accountEligibilityStatus: account,
+            regionEligibilityStatus: region,
+            zeroCostStatus: cost,
+            evidenceStatus: evidence);
+        var scheduler = NewScheduler(
+            [pool],
+            [NewRoute("provider", "model", "pool")],
+            new TestClock(BaselineUtc),
+            providerProfiles: [provider]);
+
+        var result = scheduler.TrySelect(Requirements(), "request-1");
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(FreeRouteSelectionFailureReason.NoApprovedConnectedRoute, result.FailureReason);
+    }
+
     [Fact]
     public void Scheduler_RejectsRoutesThatDoNotMeetCapabilityOrContextRequirements()
     {
@@ -337,12 +373,39 @@ public sealed class FreeModelSchedulerTests
         IEnumerable<ProviderQuotaPool> pools,
         IEnumerable<FreeModelRoute> routes,
         TestClock clock,
-        InMemoryInferenceUsageLedger? ledger = null)
+        InMemoryInferenceUsageLedger? ledger = null,
+        IEnumerable<ProviderEligibilityProfile>? providerProfiles = null)
     {
         var actualLedger = ledger ?? new InMemoryInferenceUsageLedger();
-        var catalog = new FreeRouteCatalog("test-catalog", clock.UtcNow, pools, routes);
+        var routeList = routes.ToArray();
+        var profiles = providerProfiles ?? routeList
+            .Select(static route => route.ProviderId)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(static providerId => NewProvider(providerId))
+            .ToArray();
+        var catalog = new FreeRouteCatalog("test-catalog", clock.UtcNow, pools, profiles, routeList);
         return new FreeModelScheduler(catalog, actualLedger, clock);
     }
+
+    private static ProviderEligibilityProfile NewProvider(
+        string providerId,
+        ProviderTermsReviewStatus termsStatus = ProviderTermsReviewStatus.Allowed,
+        ProviderProxyUseStatus proxyUseStatus = ProviderProxyUseStatus.Permitted,
+        ProviderAccountEligibilityStatus accountEligibilityStatus = ProviderAccountEligibilityStatus.VerifiedEligible,
+        ProviderRegionEligibilityStatus regionEligibilityStatus = ProviderRegionEligibilityStatus.AvailableInUserRegion,
+        ProviderZeroCostStatus zeroCostStatus = ProviderZeroCostStatus.VerifiedZeroCost,
+        CatalogEvidenceStatus evidenceStatus = CatalogEvidenceStatus.Current) =>
+        new(
+            providerId,
+            termsStatus,
+            proxyUseStatus,
+            accountEligibilityStatus,
+            regionEligibilityStatus,
+            zeroCostStatus,
+            evidenceStatus,
+            BaselineUtc.AddDays(-1),
+            new Uri("https://provider.example/terms"),
+            new Uri("https://provider.example/free-offer"));
 
     private static ProviderQuotaPool NewPool(
         string poolId,
