@@ -776,7 +776,7 @@ public sealed class FreeModelSchedulerTests
                 "pool",
                 capabilities: OversizedCapabilities()));
 
-        Assert.Equal(InferenceCapabilityCollection.MaximumCount + 1, yielded);
+        Assert.Equal(6, yielded);
     }
 
     [Fact]
@@ -799,7 +799,7 @@ public sealed class FreeModelSchedulerTests
                 requiredContextTokens: 1024,
                 maximumReservationTokens: 100));
 
-        Assert.Equal(InferenceCapabilityCollection.MaximumCount + 1, yielded);
+        Assert.Equal(6, yielded);
     }
 
     [Fact]
