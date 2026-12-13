@@ -118,4 +118,10 @@ When an attempt arrives after the current-month bucket has advanced to a newer m
 
 The initial Mission 19 design used unbounded per-attempt dictionaries and lists, and did not distinguish generation from retrieval/embedding/reranking. The corrected implementation replaces those collections with bounded aggregate counters, a 10-minute idempotency window, bounded reservations, and bounded rolling rate samples. It adds operation category to both task requirements and provider-attempt records and validates that the completed attempt matches the reserved operation.
 
+The idempotency-capacity test fills all 4,096 slots, verifies that a further reservation is rejected, then advances beyond the retention deadline and confirms that expired slots can be reused. The other capacity tests exercise the global/per-provider reservation limits and the per-pool rate-history cap.
+
+## 9. Branch and review status
+
+Mission 18 was merged into `main` on 2026-12-13. Mission 19 PR #21 has been retargeted from the old Mission 18 branch to `main`. Mission 20 PR #22 remains stacked on this Mission 19 branch. PR #21 is still draft and must not be merged until current-head Windows CI and Codex review are complete.
+
 Mission 19 remains offline-only and process-local. No provider request, credential access, database, file persistence, or OmniRoute change is introduced.
