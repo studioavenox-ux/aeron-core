@@ -133,6 +133,7 @@ public sealed class FreeModelScheduler
                     route,
                     pool,
                     requirements.MaximumReservationTokens,
+                    requirements.OperationCategory,
                     nowUtc))
             {
                 continue;
