@@ -17,16 +17,16 @@ The target is **1,000,000,000 provider-reported input-plus-output tokens per cal
 
 ### 1.1 External capacity evidence available on 2026-12-13
 
-The upstream OmniRoute documentation in release `v3.8.56` identifies its free-tier page as version 3.8.50, last audited 2026-11-23. It describes:
+The upstream OmniRoute documentation in release `v3.8.56` identifies its free-tier page as version 3.8.50 (`lastUpdated: 2026-11-24`). Its methodology says quota rows were checked against provider pages on 2026-11-23; the generated per-provider table is labeled as catalog-audited 2026-12-06. It describes:
 
-- approximately **135 million documented recurring free tokens/month**, counting each shared provider quota pool once;
+- approximately **116 million documented recurring free tokens/month** in the current catalog summary, counting each shared provider quota pool once;
 - a separate category of recurring free providers with no published token cap, which are rate/concurrency-limited and intentionally not added to the numeric headline;
 - a first-month signup-credit figure that does not represent a recurring monthly allowance;
 - a separate region/identity-gated quota, not included in the headline.
 
 Upstream explicitly states that OmniRoute does not grant this capacity: users must have eligible provider accounts/credentials and the actual usable capacity may be lower, including zero when no route is connected. Its documentation explains that summing model rows can overstate capacity when multiple models share the same pool, and it excludes offers that ended, one-time promotions, payment-gated boosts, and offers that fail its eligibility rules from the recurring headline.
 
-**Planning implication:** 135M/month is a catalog estimate, not a measured entitlement on this AERON installation. It is approximately 13.5% of the 1B target. The remaining 865M/month cannot be assumed to exist. Uncapped providers may supply useful additional throughput, but without a published token allowance their contribution must remain unquantified until AERON measures real successful usage.
+**Planning implication:** approximately 116M/month is a catalog estimate, not a measured entitlement on this AERON installation. It is approximately 11.6% of the 1B target; the remaining 884M/month is not established by the published recurring quotas. Uncapped providers may supply useful additional throughput, but without a published token allowance their contribution must remain unquantified until AERON measures real successful usage. The catalog is a dated snapshot, not a live feed or a guarantee that any route is eligible for this user or connected to this installation.
 
 Sources:
 - Upstream OmniRoute free-tier methodology: https://github.com/cheaper-inference/OmniRoute/blob/release/v3.8.56/docs/reference/FREE_TIERS.md
@@ -45,8 +45,8 @@ AERON must distinguish these numbers in the UI and telemetry:
 5. **Estimated capacity:** A planning estimate based on published quotas, observed route health and actual throughput. Keep visibly separate from measured usage.
 6. **Unavailable / excluded:** Ended offers, paid offers, trial credits, payment-card/deposit-gated offers, restricted regional offers the user is not eligible for, offers with unsuitable terms, and providers without a usable approved route.
 
-For each successful response, store a normalized usage event:
-- UTC timestamp and accounting month;
+For each successful response, record a normalized usage event in the **process-local in-memory ledger only** while durable storage remains blocked:
+- UTC timestamp and accounting month label (the label does not imply durable month-to-date retention);
 - provider ID and model ID;
 - provider-reported input tokens;
 - provider-reported output tokens;
@@ -57,7 +57,7 @@ For each successful response, store a normalized usage event:
 
 Do not store prompts or response bodies in the usage ledger. Do not log credentials, authorization headers, raw provider keys, or other secrets. If a provider does not report usage, mark the request's token quantity as **unknown** rather than fabricating an estimate. A model's tokenizer estimate may be displayed separately but does not count toward the official measured total.
 
-Retries must not double-count the same successful response. Failed requests with provider-reported billable usage, if any, are recorded in a separate cost/usage-exception field and are not represented as useful successful tokens. Input and output totals must be visible separately.
+Retries must not double-count the same successful response. Failed requests with provider-reported billable usage, if any, are recorded in a separate cost/usage-exception field and are not represented as useful successful tokens. Input and output totals must be visible separately. The current M19 ledger is process-local: process exit/restart loses its events. Until D2-11 and the applicable storage/retention decisions are resolved and a separate implementation authorization is recorded, the UI must label these figures as current-process usage; it must not claim durable calendar-month totals or report the 1B/month goal as achieved.
 
 ## 3. Proposed routing architecture
 
@@ -85,7 +85,7 @@ Conversation / Agent Layer
 
 ### 3.1 Separation of responsibilities
 
-- **AERON owns policy and scheduling:** choose an eligible model for a task, enforce free-only routing, maintain usage accounting, apply route health/backoff, and expose truthful status.
+- **AERON owns policy and scheduling:** choose an eligible model for a task, enforce free-only routing, maintain process-local usage accounting while persistence is blocked, apply route health/backoff, and expose truthful status.
 - **OmniRoute remains the existing gateway:** AERON connects only through the approved read/inference client interface once its exact endpoint and authentication method have been approved. AERON must not patch, reconfigure, restart, migrate, inspect raw secrets from, or alter OmniRoute's database or configuration.
 - **Providers own their limits:** AERON must obey published request/token limits, concurrency caps, acceptable-use terms, geography and account eligibility.
 - **No local inference:** no local model runtime, model weights, or paid fallback.
@@ -97,7 +97,7 @@ For each inference task:
 
 1. Filter to models that match the task's required modality, context size, tool support and quality floor.
 2. Exclude any provider/model not currently documented as free, not available through the connected route, not eligible for the user, or not approved by the current terms/disclosure policy.
-3. Apply the provider's rate and quota rules. A shared pool is a single budget regardless of the number of model IDs behind it.
+3. Apply the provider's rate and quota rules. A shared pool is a single budget regardless of the number of model IDs behind it. A generic `model: auto` route is not accepted as proof of free-only behavior: use only a verified allowlist/route policy that cannot select paid or unapproved targets.
 4. Prefer an available route based on suitability, measured reliability, latency and remaining quota. Do not route purely to maximize token count.
 5. On rate limit or service failure, respect the provider's retry/backoff instructions and circuit-break the route where appropriate.
 6. Switch only to another independently eligible free route. Never switch to paid, local, trial, or unapproved routes.
@@ -159,8 +159,9 @@ Provider account eligibility must be respected, including the provider's minimum
 - Produce a reproducible catalog snapshot with source URLs and review timestamps.
 
 ### Phase B — Accounting core (offline first)
-- Add normalized usage-event contracts and a local, secret-free token accounting store.
-- Add pool deduplication and a monthly aggregation service.
+- Add normalized usage-event contracts and a process-local, secret-free in-memory usage ledger only.
+- Add shared-pool deduplication and process-local aggregation; label it as current-process data, not durable month-to-date usage.
+- Do not create or write a file, SQLite table, separate database, backup, or persistent telemetry store. Durable usage accounting remains blocked by D2-11 and the applicable Mission 21 storage decisions and requires separate Owner authorization.
 - Add invariants and tests for missing usage, duplicate responses, cached-token accounting, retries, month boundaries, and shared quota pools.
 - Keep the feature disconnected from any live provider.
 
@@ -189,6 +190,8 @@ Provider account eligibility must be respected, including the provider's minimum
 - [ ] No local inference or paid fallback is possible.
 - [ ] No account farming, rate-limit evasion or age/region/identity bypass is present.
 - [ ] Usage totals are sourced from provider-reported successful response usage.
+- [ ] Before storage approval, accounting is process-local only; no file, SQLite, telemetry database, backup, or durable ledger write is introduced.
+- [ ] Process-local totals are not represented as durable calendar-month totals, and the 1B/month target is not claimed achieved without durable, auditable month-to-date measurement.
 - [ ] Missing usage is shown as unknown, not guessed.
 - [ ] Tests cover pool deduplication, retries, resets, rate limits, monthly boundaries, fail-closed routing and secret redaction.
 - [ ] Existing OmniRoute installation/configuration/data are unchanged.
@@ -199,8 +202,17 @@ Provider account eligibility must be respected, including the provider's minimum
 
 **Target accepted as a product objective:** 1B measured successful tokens per calendar month at ₹0.
 
-**Not accepted as a capacity claim:** available free quota is not currently verified at 1B/month. Upstream catalog evidence identifies approximately 135M/month in documented recurring quotas at its 2026-11-23 audit, plus unquantified providers. The gap remains an engineering and provider-eligibility question.
+**Not accepted as a capacity claim:** available free quota is not currently verified at 1B/month. The current upstream v3.8.56 free-tier page (catalog version 3.8.50; page updated 2026-11-24; methodology quota evidence checked 2026-11-23; generated provider table marked audited 2026-12-06) reports approximately 116M/month in documented recurring quotas, plus unquantified providers. This is catalog research, not connected/eligible capacity on this installation. The gap remains an engineering and provider-eligibility question.
 
 **Implementation status:** design only. No gateway credentials were read, no external provider was contacted, no local OmniRoute resource was changed, and no runtime integration was enabled.
 
 **Source-of-truth rule:** when this document conflicts with `docs/governance/CONSTRAINTS.md`, `docs/governance/DECISION_LEDGER.md`, or `docs/specifications/M2/M2-DECISION-REGISTER.md`, the canonical governance documents prevail.
+
+## 9. Reconciliation with current AERON storage and catalog state — 2026-12-13
+
+- **Usage ledger boundary:** Mission 19 implements a process-local ledger only. This Mission 18 design therefore requires process-local accounting and explicitly forbids a durable usage store, file, SQLite table, telemetry database, or backup while D2-11 and the storage/retention decisions remain unresolved. Process restart loses local usage events; do not label them as durable calendar-month totals.
+- **Storage authorization:** the default production memory storage state remains `Disabled`. No file-backed memory or durable usage ledger is introduced by this document. Any later persistence requires the canonical decision-register procedure and separate Owner implementation authorization.
+- **Catalog correction:** the upstream release/v3.8.56 free-tier page currently shows approximately 116M documented recurring tokens/month, not 135M. The page identifies itself as catalog version 3.8.50, page updated 2026-11-24; its methodology says quota evidence was checked on 2026-11-23, while its generated per-provider section is labeled catalog-audited 2026-12-06. The new figure is still an upstream estimate; it is not an entitlement, connected route capacity, or proof of user eligibility.
+- **Free-only routing:** an unrestricted `model: auto` selection is not sufficient. AERON must require a verified provider/model allowlist and eligibility policy that excludes paid, age-ineligible, region-ineligible, ToS-restricted, or unapproved routes before dispatch.
+
+These corrections supersede the conflicting persistence wording and 135M estimate in earlier sections. They change documentation only; no credentials, provider requests, persistent writes, local runtimes, or OmniRoute modifications are authorized.
