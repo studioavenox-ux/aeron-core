@@ -405,6 +405,14 @@ behavior" is not selecting an option.
   `OD-8` posture ("remain `Disabled`") — which the proposal records as its
   **recommendation**, not as a decision.
 
+
+## Mission 21 — OD-8 interim persistence gate (Owner-confirmed 2026-12-13)
+
+- **Decision:** `OD-8 Option (a)` — keep production persistence `Disabled` until D2-10, D2-11, the data-protection spike, recovery and backup decisions, and a separate implementation authorization are complete.
+- **Owner statement:** The Project Owner replied `ya` to the explicit approval question, “Do you approve OD-8(a): keep production persistence disabled until those requirements are satisfied?”, in the ChatGPT conversation on **2026-12-13**.
+- **Scope:** This confirms only the interim persistence hold. It does **not** resolve D2-10 or D2-11, approve OD-1–OD-7, select an encryption engine or key/recovery/backup policy, or authorize file-backed memory, a durable usage ledger, database migration, key creation, backup, telemetry persistence, or implementation.
+- **Status boundary:** D2-10 remains `UNRESOLVED`; D2-11 remains open and `UNRESOLVED`. OD-1–OD-7 remain undecided. The existing fail-closed behavior is unchanged.
+
 ---
 
 ## Confirmed decisions preserved unchanged (not open)
