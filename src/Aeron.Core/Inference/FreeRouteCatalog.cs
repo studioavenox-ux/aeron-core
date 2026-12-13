@@ -124,7 +124,7 @@ public sealed class ProviderQuotaPool
         }
     }
 
-    internal const int MaximumIdentifierLength = 128;
+    public const int MaximumIdentifierLength = 128;
 
     internal static string NormalizeIdentifier(string value, string parameterName)
     {
