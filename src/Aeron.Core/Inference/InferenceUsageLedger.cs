@@ -286,9 +286,16 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
                 .Where(reservation => StringComparer.OrdinalIgnoreCase.Equals(reservation.PoolId, pool.PoolId))
                 .ToArray();
 
-            var reservedInMonth = poolReservations
-                .Where(reservation => reservation.ReservedAtUtc.Year == reservedAtUtc.Year &&
-                                      reservation.ReservedAtUtc.Month == reservedAtUtc.Month)
+            if (pool.MaxConcurrentRequests.HasValue &&
+                poolReservations.Length >= pool.MaxConcurrentRequests.Value)
+            {
+                return false;
+            }
+
+            // A reservation made before UTC month rollover may still complete and consume
+            // quota in the new month. Conservatively count every outstanding reservation
+            // against the current month's available capacity until its outcome is known.
+            var reservedAgainstCurrentMonth = poolReservations
                 .Aggregate(0L, static (total, reservation) => SaturatingAdd(total, reservation.MaximumTokens));
 
             if (pool.MonthlyTokenLimit.HasValue)
@@ -298,7 +305,9 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
                     return false;
                 }
 
-                var alreadyAllocated = SaturatingAdd(state.Monthly.ProviderReportedConsumedTokens, reservedInMonth);
+                var alreadyAllocated = SaturatingAdd(
+                    state.Monthly.ProviderReportedConsumedTokens,
+                    reservedAgainstCurrentMonth);
                 if (alreadyAllocated > pool.MonthlyTokenLimit.Value ||
                     maximumTokens > pool.MonthlyTokenLimit.Value - alreadyAllocated)
                 {
@@ -367,20 +376,6 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
 
         lock (_sync)
         {
-            if (!_reservations.TryGetValue(reservationId, out var reservation))
-            {
-                throw new InvalidOperationException($"Reservation '{reservationId}' does not exist.");
-            }
-
-            if (!StringComparer.OrdinalIgnoreCase.Equals(reservation.PoolId, attempt.QuotaPoolId) ||
-                !StringComparer.OrdinalIgnoreCase.Equals(reservation.ProviderId, attempt.ProviderId) ||
-                !StringComparer.OrdinalIgnoreCase.Equals(reservation.ModelId, attempt.ModelId) ||
-                reservation.OperationCategory != attempt.OperationCategory)
-            {
-                throw new InvalidOperationException(
-                    "Provider attempt identity or operation category does not match its reserved route.");
-            }
-
             var attemptKey = new AttemptKey(attempt.ProviderId, attempt.AttemptId);
             if (_attempts.TryGetValue(attemptKey, out var existingEntry))
             {
@@ -390,9 +385,24 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
                         "The provider attempt ID already exists with different usage data.");
                 }
 
-                _reservations.Remove(reservationId);
+                // A caller may retry the same completion after the original result was lost.
+                // The first completion has already removed its reservation, so check the
+                // bounded idempotency record before requiring an active reservation.
+                if (_reservations.TryGetValue(reservationId, out var duplicateReservation))
+                {
+                    ValidateReservationMatchesAttempt(duplicateReservation, attempt);
+                    _reservations.Remove(reservationId);
+                }
+
                 return UsageCompletionResult.Duplicate;
             }
+
+            if (!_reservations.TryGetValue(reservationId, out var reservation))
+            {
+                throw new InvalidOperationException($"Reservation '{reservationId}' does not exist.");
+            }
+
+            ValidateReservationMatchesAttempt(reservation, attempt);
 
             var state = _poolStates[NormalizePoolId(attempt.QuotaPoolId)];
             state.ProcessLifetime.Record(attempt);
@@ -424,6 +434,20 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
         }
     }
 
+    private static void ValidateReservationMatchesAttempt(
+        Reservation reservation,
+        ProviderInferenceAttempt attempt)
+    {
+        if (!StringComparer.OrdinalIgnoreCase.Equals(reservation.PoolId, attempt.QuotaPoolId) ||
+            !StringComparer.OrdinalIgnoreCase.Equals(reservation.ProviderId, attempt.ProviderId) ||
+            !StringComparer.OrdinalIgnoreCase.Equals(reservation.ModelId, attempt.ModelId) ||
+            reservation.OperationCategory != attempt.OperationCategory)
+        {
+            throw new InvalidOperationException(
+                "Provider attempt identity or operation category does not match its reserved route.");
+        }
+    }
+
     public bool CancelReservation(string reservationId)
     {
         ValidateIdentifier(reservationId, nameof(reservationId));
@@ -447,12 +471,13 @@ public sealed class InMemoryInferenceUsageLedger : IInferenceUsageLedger
             }
 
             var monthlyAvailable = state.AdvanceMonth(asOfUtc.Year, asOfUtc.Month);
+            // Outstanding reservations from the prior UTC month can still complete now
+            // and consume this month's quota. Reflect all pending pool reservations so the
+            // snapshot agrees with the conservative admission check.
             var reserved = monthlyAvailable
                 ? _reservations.Values
                     .Where(reservation =>
-                        StringComparer.OrdinalIgnoreCase.Equals(reservation.PoolId, quotaPoolId) &&
-                        reservation.ReservedAtUtc.Year == asOfUtc.Year &&
-                        reservation.ReservedAtUtc.Month == asOfUtc.Month)
+                        StringComparer.OrdinalIgnoreCase.Equals(reservation.PoolId, quotaPoolId))
                     .Aggregate(0L, static (total, reservation) => SaturatingAdd(total, reservation.MaximumTokens))
                 : 0L;
 
