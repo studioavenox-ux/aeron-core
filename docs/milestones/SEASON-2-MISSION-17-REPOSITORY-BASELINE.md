@@ -1,0 +1,140 @@
+# AERON — Season 2, Mission 17: Repository Baseline & Execution Handoff
+
+**Assessment date:** 2026-12-13  
+**Repository:** `studioavenox-ux/aeron-core`  
+**Default branch:** `main`  
+**Baseline commit:** `505baadc4607f15ba085186137777b870dc7df27`  
+**Mission branch:** `arena/mission-17-repository-baseline`  
+**Mission status:** Baseline prepared on an isolated branch; draft PR pending.
+
+> This is a dated engineering baseline, not an Owner decision, security acceptance, release declaration, or implementation authorization.
+
+## 1. Purpose and change boundary
+
+Establish a current, evidence-based source of truth before further AERON feature implementation. Preserve repository history and the existing architecture. Identify stale branch references, unresolved Owner decisions, product gaps, and the gates required before production work proceeds.
+
+This mission is documentation-only. It does not merge or close a pull request, modify repository settings, change `main`, enable security features, resolve Owner decisions, authorize Rust implementation, or modify OmniRoute.
+
+## 2. Verified repository baseline
+
+| Item | Observed state on 2026-12-13 |
+|---|---|
+| Repository | `studioavenox-ux/aeron-core` |
+| Default branch | `main` |
+| `main` HEAD | `505baadc4607f15ba085186137777b870dc7df27` |
+| Latest merged work | PR #18, Mission 16 BLUEPRINT reconciliation for the proposed hybrid Rust architecture |
+| Latest observed AERON Windows CI | Run [48329288196](https://github.com/studioavenox-ux/aeron-core/actions/runs/48329288196), successful on `505baadc` (2026-12-09) |
+| Repository visibility | Public (`private: false`) |
+| `main` protection | `protected: false` |
+| Open pull requests observed | #1 and #16 |
+| M2 decision register | 12 unresolved entries remain; D2-01 is conditional, not implementation authorization |
+
+The CI run reports successful build, test, publish, executable verification, render, and layout-audit steps. This does not establish physical APEX hardware verification.
+
+Evidence:
+- [Repository](https://github.com/studioavenox-ux/aeron-core)
+- [Baseline commit](https://github.com/studioavenox-ux/aeron-core/commit/505baadc4607f15ba085186137777b870dc7df27)
+- [Latest observed CI run](https://github.com/studioavenox-ux/aeron-core/actions/runs/48329288196)
+- [M2 decision register](https://github.com/studioavenox-ux/aeron-core/blob/main/docs/specifications/M2/M2-DECISION-REGISTER.md)
+- [Architecture blueprint](https://github.com/studioavenox-ux/aeron-core/blob/main/docs/architecture/BLUEPRINT.md)
+
+## 3. Branch and history reconciliation
+
+The live compare of `main` against `arena/r0-integration` returned:
+
+- `ahead_by: 0`
+- `behind_by: 29`
+- `status: behind`
+- merge base `234815d78165d001813d9d272cf5fedb0a17815a`
+
+The published R0 branch therefore has no commits absent from current `main`; its history is already contained in `main`. Older R0 reports describe earlier snapshots and must be treated as historical evidence, not current topology or proof that all R0 acceptance criteria are closed.
+
+No branches were deleted or rewritten. Other remote branches must be classified by ancestry, open-PR linkage, unique commits, and evidence ownership before cleanup is proposed.
+
+## 4. Current architecture and product capability baseline
+
+The documented foundation is a native Windows WPF application using C# 14 and .NET 10 LTS, with contracts, security, infrastructure, lifecycle coordination, a desktop shell, and SQLite-based local application data.
+
+The contextual-memory subsystem is isolated and disabled in production. The hybrid architecture proposes keeping WPF/.NET and Windows integration in C# while assigning eligible future Core-engine responsibilities to Rust. Rust Core implementation is not present and the design record alone does not authorize it.
+
+| Capability | Baseline |
+|---|---|
+| Native desktop shell and lifecycle | Foundation implemented; CI validates build and automated tests |
+| Production Owner authentication | Fail-closed; production MFA implementation not authorized |
+| Production credential vault | Unavailable until its decisions and acceptance gates are met |
+| Persistent contextual memory | Disabled in production; disabled and ephemeral modes only |
+| OmniRoute/model gateway | Deferred; no production integration established by this audit |
+| Multi-agent execution | Deferred; no production orchestration engine established |
+| Permission-controlled tool execution | Deferred; no production dispatch path established |
+| Voice interaction | Deferred |
+| Avatars / virtual headquarters | Deferred |
+
+A green Windows CI run proves only that the tested repository state builds and automated checks pass. It does not prove deferred capabilities exist, security gates are accepted, or interactive APEX verification has passed.
+
+## 5. Owner decisions and authorization gates
+
+The M2 decision register records 12 unresolved entries:
+
+- `D2-01-T1` and `D2-01-T2`;
+- `D2-02` through `D2-11`.
+
+`D2-01` is `RESOLVED (CONDITIONAL)` for policy text only. Its mandatory conditions remain outstanding. It does not authorize credential creation, authentication probing, production MFA implementation, or production Owner sessions. Existing fail-closed behavior must remain until the required decisions, evidence, and separate implementation authorization are recorded.
+
+Rust Core Phase 1 likewise requires its own Owner gate and separate implementation authorization. A design-completion report does not authorize Rust source, manifests, FFI, or runtime changes.
+
+## 6. Governance findings
+
+1. **Visibility conflict:** GitHub reports the repository public while the architecture/decision records designate proprietary and specify a private-repository policy. This mission does not change visibility.
+2. **Unprotected default branch:** GitHub reports `main` unprotected. This mission does not modify branch protection or rulesets.
+3. **Open PR #1:** The legacy M1 foundation PR remains open. Its disposition requires explicit review; no automatic closure is proposed.
+4. **Open PR #16:** The Mission 12 history-reconciliation document PR explicitly makes no governance decisions or implementation authorization and must not be merged automatically.
+5. **Branch hygiene:** Historical/session branches require inventory and classification before deletion. No cleanup is performed here.
+
+## 7. Non-negotiable engineering constraints
+
+- ₹0 budget; no paid API fallback.
+- Remote-only AI inference; no local LLM runtime installation and no model-weight downloads.
+- Do not modify the existing OmniRoute installation, configuration, database, or data during repository work.
+- Keep the application native to Windows; no browser wrapper or localhost web server as a replacement for the desktop application.
+- Preserve Owner authority, fail-closed authorization, exact-operation approvals, auditability, and unconditional secret redaction.
+- Do not enable persistent memory, credential storage, Owner authentication, external dispatch, or consequential tool execution merely to make a demo appear functional.
+- Do not claim hardware verification based on headless CI.
+
+## 8. Recommended execution order
+
+1. **Governance and source-of-truth closure:** resolve the public/private conflict and choose branch protection/review rules; reconcile the two open PRs; classify stale branches. These actions require explicit Owner choices and appropriate GitHub permissions.
+2. **M2 security decisions and acceptance:** resolve D2 entries in dependency order, obtain separate implementation authorization, implement only approved work, and collect current-SHA Windows CI plus security evidence.
+3. **Rust Core Gate A / Gate B:** review the corrected design, record Owner decisions, verify toolchain/ABI/packaging prerequisites, then obtain separate implementation authorization before writing Rust code.
+4. **Remote AI gateway:** design a fail-closed OmniRoute client without altering OmniRoute; validate provider availability and no-paid-fallback behavior.
+5. **Orchestration and agents:** implement first-party agent lifecycle, coordination, cancellation, isolation, authority checks, and audit integration.
+6. **Tool execution:** introduce a narrow capability model and explicit pre-dispatch approvals; keep consequential actions disabled until the complete security boundary is accepted.
+7. **Memory:** resolve storage, encryption, key custody, and recovery decisions before enabling persistent memory.
+8. **Voice and UX:** add speech input/output and polish the WPF shell without compromising responsiveness, privacy, or resource constraints.
+9. **Release qualification:** current-SHA CI, package provenance, interactive APEX verification, accessibility/usability review, recovery drills, and formal Owner acceptance.
+
+This is a proposed dependency order, not an approved change to the official milestone plan.
+
+## 9. Mission 17 acceptance criteria
+
+- [x] Current `main` HEAD and latest observed CI run identified.
+- [x] Current `arena/r0-integration` relationship to `main` verified through the compare API.
+- [x] Open PRs and major Owner/security gates identified.
+- [x] Product capability gaps separated from foundation/CI claims.
+- [x] Budget, remote-inference, OmniRoute, privacy, and Owner-authority constraints restated.
+- [x] New Mission 17 branch created from verified `main` HEAD `505baadc4607f15ba085186137777b870dc7df27`.
+- [ ] Baseline reviewed and accepted by the Project Owner.
+- [ ] Draft PR opened; no merge performed.
+- [ ] Draft PR CI checked; documentation-only changes introduce no regressions.
+
+## 10. Execution record and limitations
+
+The initial branch-creation attempt returned HTTP 403. After the Project Owner confirmed the GitHub App access update, the `studioavenox-ux` connection reported repository-level admin/push permissions and branch creation succeeded. The separate connected `aditya_apex` account reports `push: false` for this repository and was not used for writes.
+
+Verified:
+- Created `arena/mission-17-repository-baseline` from `main` at `505baadc4607f15ba085186137777b870dc7df27`.
+- `main` was not changed.
+- No existing branch was deleted or rewritten.
+- No existing pull request was merged or closed.
+- No repository settings or security policies were changed.
+
+The baseline is a snapshot taken on 2026-12-13. Before later implementation, re-fetch `main`, open PRs, the M2 decision register, and CI state; do not rely on stale branch names or reports when live GitHub state differs.
