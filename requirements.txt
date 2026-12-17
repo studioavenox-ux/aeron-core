@@ -1,0 +1,24 @@
+fastapi
+google-genai
+httpx
+psutil
+pydantic
+# encrypted backup and sync; time zones of linked calendars
+cryptography
+tzdata
+uvicorn
+websockets
+# PC control
+pyperclip
+Pillow
+# documents (read and create, locally)
+pypdf
+python-docx
+openpyxl
+python-pptx
+fpdf2
+# voice (all local): microphone and speakers, wake word, speech recognition, speaker verification
+numpy
+sounddevice
+onnxruntime
+sherpa-onnx
