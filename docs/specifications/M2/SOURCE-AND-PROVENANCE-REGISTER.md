@@ -3,24 +3,35 @@
 > Purpose: preserve original source references, version information, and exact recovered wording.  
 > No secrets, tokens, API keys, personal filenames, or private `Documents` listings are recorded.
 
-## v1.1.1 historical source inspection and provenance correction
+## 2026-12-17 direct historical-source recovery and raw-byte integrity audit
 
-**A. GPT-6 / ChatGPT-side text inspection:** The Owner's v1.1.1 clarification reports that GPT-6 successfully retrieved and inspected the text of all four historical files in the ChatGPT Library during review, and compared relevant U-8R, authority and U-7 records against the v1.1 restoration. This is a reported review by GPT-6, not an inspection performed by Arena. The Owner's v1.1 and v1.1.1 requests provide the selections and excerpts recorded in this pack. The clarification does not provide file-specific passages for every individual decision; no such mapping is invented.
+On 2026-12-17, this review retrieved the four exact H1–H4 Library files named in the pre-existing provenance register, materialized each as its raw UTF-8 file, opened the contents, and computed SHA-256 digests over the materialized bytes. The source identities below correct the earlier access-state record. The prior GPT-6 text inspection in ChatGPT Library remains an independent historical review reported by the Owner; this audit adds direct access and byte-level digests from the current working environment.
 
-**B. Arena workspace access:** H1–H4 were not mounted or present in Arena's working directory; the earlier exact-name Drive search also returned no matches. Arena did not independently open or hash the original files. The previous statement that the historical texts had not been inspected at all is corrected: GPT-6's reported text review and Arena's independent access are different evidence fields.
+| ID | Exact Library filename and document identity | Content scope relevant to this pack | Library item version / stated document version | Bytes | SHA-256 of materialized raw file |
+|---|---|---|---|---:|---|
+| H1 | `Pasted text(20261116-031230).txt` — **AERON — COMPLETE PROJECT HISTORY & MASTER DEVELOPMENT HANDOVER** | U-1–U-5 questions/selections; U-6 selections; U-7 §3.7 separate memory records; U-8 unrecovered status; U-8R; authority and technical architecture context. | Library version `1`; prepared 2026-11-16; no document version stated. | 74,478 | `b485cdb1302fef539ce1be9a9e119fc8612cc0830f8d2e991b55b29a18244983` |
+| H2 | `Pasted text(20261116-041642).txt` — **AERON — Complete Project Specification v1.1** | Recovered U-1–U-5 selection register, U-6/U-7/U-8R summaries and authority ADR context. | Library version `1`; document v1.1. | 34,864 | `6ee9fdb59e920f9be7352d58221d179aa5a35ade99619b36019655da96e80c34` |
+| H3 | `Pasted text(20261116-042926).txt` — **AERON — Complete Project Specification v1.3** | Detailed U-1–U-5 requirements; U-6 selections and meanings; U-7-E question status; U-8R and authority context. | Library version `1`; document v1.3. | 31,274 | `330222223d0f151a6d3346464d14b197bb4e91b4486ddc6c63a1d26abed497e5` |
+| H4 | `Pasted text(20261116-043907).txt` — **AERON — Complete Project Specification v1.4** | Original U-1–U-5 questions and A–E options (§§2.1–2.5); U-6 details (§3); U-7-E memory identity question and A–E options (§5.1); U-8R and authority records (§6). | Library version `1`; document v1.4. | 33,052 | `892f4728db84164fc32540df8c97410343ec587a5c77e73ee0207be2b0a4887b` |
 
-**C. Remaining verification:** Original file byte-level integrity and file hashes have not been verified or captured by Arena. Exact original file versions cannot be independently established from the workspace. Missing original question wording and alternatives remain `UNRESOLVED`; the review does not authorize inventing them. Source availability for independent verification does not negate the reported GPT-6 inspection.
+### Source-to-decision mapping
 
-| ID | Historical source named in Owner clarification | Owner-described content | Date / version | GPT-6 text review (Owner-reported) | Arena access and integrity |
-|---|---|---|---|---|---|
-| H1 | `Pasted text(20261116-031230).txt` — AERON — COMPLETE PROJECT HISTORY & MASTER DEVELOPMENT HANDOVER | Project history; U-1–U-8; U-8R; U-6/U-7; authority. | Prepared 16 November 2026; version unknown. | Retrieved and inspected in ChatGPT Library. | Not mounted/opened/hashed by Arena. |
-| H2 | `Pasted text(20261116-041642).txt` | U-8R selection register and authority ADRs. | Filename dated 2026-11-16; version unknown. | Retrieved and inspected in ChatGPT Library. | Not mounted/opened/hashed by Arena. |
-| H3 | `Pasted text(20261116-042926).txt` | Additional U-8R, authority, U-6/U-7 reference. | Filename dated 2026-11-16; version unknown. | Retrieved and inspected in ChatGPT Library. | Not mounted/opened/hashed by Arena. |
-| H4 | `Pasted text(20261116-043907).txt` | Additional U-8R, authority, U-6/U-7 reference. | Filename dated 2026-11-16; version unknown. | Retrieved and inspected in ChatGPT Library. | Not mounted/opened/hashed by Arena. |
+- **U-1–U-5:** H1 §§3.1–3.5 and H4 §§2.1–2.5 independently preserve each original question, five answer descriptions and confirmed D selection. H4 additionally records the confirmed requirements and future acceptance test for each decision; its proposed eight-mode list under U-2 is explicitly unconfirmed. H4 is the latest recovered formal specification in this set (v1.4).
+- **U-6:** H1 §3.6, H3 §3 and H4 §3 preserve fourteen selections and major meanings. The complete original U-6 transcript and all original question/alternative sets are not present in H1–H4.
+- **U-7-A–U-7-D:** H1 §3.7 contains four separate recorded directions/selections: Complete Personal Knowledge System; sensitive/personal consent; D — Hybrid Cognitive Memory; and permanent archive of all conversations. The pack labels A–D remain traceability labels, not proven original answer numbering.
+- **U-7-E:** H4 §5.1 provides the memory-identity question, all A–E alternatives, and D — Complete Contextual Memory. This does not establish the complete original U-7 chronology.
+- **U-8:** H1 explicitly states that the original U-8 question/options/answer/follow-up were not recovered. Do not fill this gap with U-8R or later ADRs.
+- **U-8R and ADR-AUTH:** H1–H4 preserve the fifteen U-8R selections and separate authority-selection/meaning records; full original U-8R and verbatim ADR source texts remain incomplete.
 
-**U-7 provenance:** `U-7-A`–`U-7-E` are separate pack-local traceability labels, not asserted original question numbers. Evidence for each is the Owner's v1.1.1 clarification of GPT-6's review of H1–H4 as a group. The clarification does not identify the particular file for each U-7 item. The U-7-E question is reproduced as supplied by the Owner; Arena cannot independently verify its original bytes. Other original U-7 question wording and all full alternative sets were not supplied in this clarification.
+### Integrity and provenance limits
 
-`RECOVERED` distinguishes reported historical content from `PROPOSED` engineering; `CONFIRMED` marks Owner-established selections. Original byte integrity, file hashes, exact versions and unavailable wording remain `UNRESOLVED`. Earlier connected-source searches below are historical observations, not statements about ChatGPT Library contents.
+SHA-256 digests identify the exact raw bytes materialized and inspected in this review. They can be used to verify that a later copy matches these captured files. They do **not** establish who authored the files, whether a cryptographic signature exists, or independently prove original creation timestamps or external document history. H1 does not state a document version; the explicit v1.1, v1.3 and v1.4 labels are taken from the contents of H2–H4. The hashes above are not signatures.
+
+### Separate supplementary file (not H1)
+
+`Pasted text(20261116-025501).txt` was also present as supplementary AERON context. It is **not** the H1 file identified in the repository's source list. H1 is `Pasted text(20261116-031230).txt` — the Complete Project History & Master Development Handover. Keep the supplementary `025501` file separate from H1–H4 provenance.
+
+Earlier connected-source searches remain historical observations about those connected accounts at the time of search; they do not describe the contents of the ChatGPT Library files retrieved in this audit.
 
 ## 1. Owner request
 
@@ -110,6 +121,7 @@ Boundary: this is broader AVENOX ecosystem/AOS context, not AERON historical U-8
 
 ## 6. Unrecovered material
 
-- Exact canonical wording for U-1…U-7, original U-8, replacement U-8R, and ADR-AUTH-001…003: `UNRESOLVED`.
+- U-1–U-5 original questions, A–E options and D selections: `RECOVERED` from H1/H4. U-6 selections/meanings are partially recovered; full original transcript/options remain `UNRESOLVED`. U-7-A–D are separate recovered records in H1 §3.7; H4 §5.1 supplies the U-7-E question and A–E options; the complete U-7 chronology and A–D original question/option mapping remain `UNRESOLVED`.
+- Original U-8: `UNRESOLVED` and explicitly unrecovered in H1. Full U-8R original questions/options remain `UNRESOLVED` except the reported U-8R.6 set; the fifteen selected labels remain preserved. ADR-AUTH-001–003 selection labels and recorded meanings are preserved, but verbatim canonical clauses are `UNRESOLVED`.
 - Full original U-8R questions and alternative descriptions, except the Owner-reported U-8R.6 list: `UNRESOLVED`. Owner-reported selected labels and specified descriptions are recorded in `U-08R.md`.
 - `Options.png` and OmniRoute `decisions`/`options` folder artifacts were not treated as AERON canonical evidence; filename/folder name alone is not a recovered specification. No private filenames or `Documents` listings are reproduced.
