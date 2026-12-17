@@ -61,7 +61,7 @@ These criteria apply only after explicit Owner `M2 BUILD` authorization. None we
 
 ## 3. Status
 
-Owner review and unresolved original byte-integrity/version verification remain open; GPT-6 text inspection is reported separately from Arena access; document consistency can be checked separately. Future M2 BUILD acceptance is `NOT AUTHORIZED` and remains blocked until Owner review and explicit authorization.
+H1–H4 raw files were directly materialized, inspected and SHA-256 hashed on 2026-12-17; byte counts and digests are recorded in `SOURCE-AND-PROVENANCE-REGISTER.md`. The hashes identify the inspected copies and do not attest authorship, signatures, or original external creation metadata. Owner review, missing historical wording, the twelve open M2 Owner decisions, and future M2 BUILD authorization remain outstanding.
 
 ## v1.1 extra acceptance gates
 
