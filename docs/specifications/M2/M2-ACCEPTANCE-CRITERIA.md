@@ -66,7 +66,7 @@ H1–H4 raw files were directly materialized, inspected and SHA-256 hashed on 20
 ## v1.1 extra acceptance gates
 
 - Verify Owner-supplied 15 selections and three ADRs, U-8R.6 five alternatives, .4 four encryption elements, .9 six device details, .11 complete AERON application data, .15 bounded authority/no self-elevation, and unresolved .5 policy.
-- Historical H1–H4 texts were inspected by GPT-6 per Owner; Arena did not inspect or hash the originals. Do not assert Arena byte-level verification or mark source-level acceptance passed.
+- H1–H4 text and raw files were directly inspected/materialized by this review and SHA-256 hashed on 2026-12-17. The provenance register records the exact byte counts and digests. This closes the previous Arena-access/hash gap; it does not establish authorship, signature, or original external creation metadata, and it does not complete Owner review of the specification.
 - Future tests demonstrate exact binding despite redaction; checkpoint detection of whole-chain replacement/truncation; preemption around execution boundary and honest handling of irreversible external actions; MFA and device trust independently of DPAPI; complete backup scope reconciliation.
 - Owner specification lock, existing authoritative U-8R gate, and separate explicit BUILD authorization are all required; no M2 build now.
 
