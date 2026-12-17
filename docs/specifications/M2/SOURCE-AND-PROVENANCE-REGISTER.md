@@ -121,6 +121,7 @@ Boundary: this is broader AVENOX ecosystem/AOS context, not AERON historical U-8
 
 ## 6. Unrecovered material
 
-- Exact canonical wording for U-1…U-7, original U-8, replacement U-8R, and ADR-AUTH-001…003: `UNRESOLVED`.
+- U-1–U-5 original questions, A–E options and D selections: `RECOVERED` from H1/H4. U-6 selections/meanings are partially recovered; full original transcript/options remain `UNRESOLVED`. U-7-A–D are separate recovered records in H1 §3.7; H4 §5.1 supplies the U-7-E question and A–E options; the complete U-7 chronology and A–D original question/option mapping remain `UNRESOLVED`.
+- Original U-8: `UNRESOLVED` and explicitly unrecovered in H1. Full U-8R original questions/options remain `UNRESOLVED` except the reported U-8R.6 set; the fifteen selected labels remain preserved. ADR-AUTH-001–003 selection labels and recorded meanings are preserved, but verbatim canonical clauses are `UNRESOLVED`.
 - Full original U-8R questions and alternative descriptions, except the Owner-reported U-8R.6 list: `UNRESOLVED`. Owner-reported selected labels and specified descriptions are recorded in `U-08R.md`.
 - `Options.png` and OmniRoute `decisions`/`options` folder artifacts were not treated as AERON canonical evidence; filename/folder name alone is not a recovered specification. No private filenames or `Documents` listings are reproduced.
