@@ -10,7 +10,6 @@
 4. Full original U-8R question wording and alternatives remain unresolved except the reported U-8R.6 alternatives. U-8R.5 custom privacy/security follow-up was explicitly not completed; determine its policy without changing selection E.
 5. Verbatim historical clauses and full source versions for ADR-AUTH-001–003 remain unavailable in the recovered files. Their confirmed selection labels and recorded meanings remain preserved; do not reselect them.
 
-## 
 ## Memory design reconciliation (`UNRESOLVED`)
 
 Clarify how permanent conversation archival coexists with asking before storing sensitive/personal information and with review, correction, deletion, retention, backup and recovery controls. Determine sensitivity classification, consent workflow, storage and encryption mechanisms and retention policies without changing the five recorded decisions.
