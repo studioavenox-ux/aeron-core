@@ -16,7 +16,7 @@ On 2026-12-17, this review retrieved the four exact H1–H4 Library files named 
 
 ### Source-to-decision mapping
 
-- **U-1–U-5:** H1 §§3.1–3.5 and H4 §§2.1–2.5 independently preserve the original question, five answer descriptions and confirmed D selection. H4 is the latest recovered formal specification in this set (v1.4).
+- **U-1–U-5:** H1 §§3.1–3.5 and H4 §§2.1–2.5 independently preserve each original question, five answer descriptions and confirmed D selection. H4 additionally records the confirmed requirements and future acceptance test for each decision; its proposed eight-mode list under U-2 is explicitly unconfirmed. H4 is the latest recovered formal specification in this set (v1.4).
 - **U-6:** H1 §3.6, H3 §3 and H4 §3 preserve fourteen selections and major meanings. The complete original U-6 transcript and all original question/alternative sets are not present in H1–H4.
 - **U-7-A–U-7-D:** H1 §3.7 contains four separate recorded directions/selections: Complete Personal Knowledge System; sensitive/personal consent; D — Hybrid Cognitive Memory; and permanent archive of all conversations. The pack labels A–D remain traceability labels, not proven original answer numbering.
 - **U-7-E:** H4 §5.1 provides the memory-identity question, all A–E alternatives, and D — Complete Contextual Memory. This does not establish the complete original U-7 chronology.
