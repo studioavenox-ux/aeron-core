@@ -31,7 +31,7 @@ All previously recorded decisions are preserved. No Owner is asked to repeat kno
 
 Fifteen individually numbered decisions and labels are preserved in `U-08R.md` and `OWNER-REVIEW-U8R-RESTORATION.md`. Their selections and reported labels are confirmed in the Owner's v1.1 request. The v1.0 ten-item summary is `SUPERSEDED` as the complete U-8R record; no mappings are inferred. Original U-8 remains separate.
 
-ADR-AUTH-001 `C — Core-Led Governance`, ADR-AUTH-002 `C — Restricted Dual Authorization`, and ADR-AUTH-003 `B — Complete Owner Authority` are confirmed by the Owner's v1.1 request. The Owner reports GPT-6 retrieved and inspected all four historical texts in the ChatGPT Library and compared relevant records. Arena could not independently open or hash the files; byte integrity and original versions remain unresolved. The provenance register distinguishes the two forms of access. Original questions and alternatives remain unresolved except the reported U-8R.6 list; U-8R.5 custom policy remains unresolved.
+ADR-AUTH-001 `C — Core-Led Governance`, ADR-AUTH-002 `C — Restricted Dual Authorization`, and ADR-AUTH-003 `B — Complete Owner Authority` are confirmed by the Owner's v1.1 request. H1–H4 were directly retrieved from the Library, materialized and inspected on 2026-12-17; raw-file SHA-256 digests and byte counts are recorded in the provenance register. These hashes identify the inspected copies but do not attest authorship, digital signatures, or original external creation metadata. U-1–U-5 original questions/options are recovered; U-6 transcript/options and full U-7 chronology remain incomplete; original U-8 remains missing; U-8R.5 custom policy remains unresolved.
 
 #### Separate U-7 memory records
 
