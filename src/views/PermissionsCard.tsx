@@ -9,7 +9,7 @@ const CHOICES: { id: Policy; label: string }[] = [
 ];
 
 /** Allow / Ask / Block for each kind of action. Locked ones can be blocked but never allowed without asking. */
-export default function PermissionsCard({ conn, fullControl, onChanged }: { conn: Connection | null; fullControl: boolean; onChanged: () => void }) {
+export default function PermissionsCard({ conn, onChanged }: { conn: Connection | null; onChanged: () => void }) {
   const [rows, setRows] = useState<Permission[] | null>(null);
   const [note, setNote] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -17,7 +17,7 @@ export default function PermissionsCard({ conn, fullControl, onChanged }: { conn
   const load = () => {
     if (conn) getPermissions(conn).then(setRows).catch((e) => setNote({ tone: "bad", text: (e as Error).message }));
   };
-  useEffect(load, [conn, fullControl]);
+  useEffect(load, [conn]);
 
   const set = async (body: Parameters<typeof putSettings>[1], okText: string) => {
     if (!conn) return;
@@ -37,19 +37,7 @@ export default function PermissionsCard({ conn, fullControl, onChanged }: { conn
   return (
     <section className="card">
       <h2>Permissions</h2>
-      <p className="dim small">What JARVIS may do on this PC. Ask shows an Allow / Deny prompt (or asks for a spoken yes).</p>
-      <label className="switch">
-        <input
-          type="checkbox"
-          checked={fullControl}
-          disabled={busy}
-          onChange={(e) =>
-            set({ full_control: e.target.checked },
-              e.target.checked ? "Full control: everyday changes run without asking. Locked ones still ask." : "Full control is off.")
-          }
-        />
-        <span>Full control (only on your own PC): files, commands, processes and windows default to Allow</span>
-      </label>
+      <p className="dim small">What AERON may do on this PC. Consequential actions start at Ask. Broad full control is disabled.</p>
       <ul className="perms">
         {(rows ?? []).map((p) => (
           <li key={p.id}>

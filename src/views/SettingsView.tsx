@@ -13,13 +13,12 @@ type Tab = "general" | "ai" | "voice" | "permissions" | "backup" | "developers" 
 const TABS: { id: Tab; label: string }[] = [
   { id: "general", label: "General" },
   { id: "ai", label: "AI & models" },
-  { id: "voice", label: "Voice" },
   { id: "permissions", label: "PC control & safety" },
   { id: "backup", label: "Backup & sync" },
   { id: "developers", label: "Developers" },
   { id: "system", label: "System" },
 ];
-const TAB_KEY = "jarvis.settingsTab";
+const TAB_KEY = "aeron.settingsTab";
 type Section = "provider" | "model" | "profile" | "voice";
 
 export default function SettingsView({ conn, onChanged }: { conn: Connection | null; onChanged: () => void }) {
@@ -502,7 +501,7 @@ export default function SettingsView({ conn, onChanged }: { conn: Connection | n
           </section>
           </>
         )}
-        {tab === "permissions" && <PermissionsCard conn={conn} fullControl={!!s.full_control} onChanged={() => { onChanged(); load(); }} />}
+        {tab === "permissions" && <PermissionsCard conn={conn} onChanged={() => { onChanged(); load(); }} />}
         {tab === "system" && <SystemCard conn={conn} />}
       </div>
     </div>

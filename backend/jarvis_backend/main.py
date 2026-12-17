@@ -88,7 +88,7 @@ def create_app(port: int, token: str | None = None) -> FastAPI:
 
     settings = SettingsStore(data_dir() / "settings.dat")
     llm = LLM(settings)
-    db = DB(data_dir() / "jarvis.db")
+    db = DB(data_dir() / "aeron.db")
     llm.usage = QuotaTracker(db)
     llm.usage.prune()
     services = Services(settings=settings, llm=llm, db=db, memory=MemoryStore(db, llm), bridge=bridge, reminders=Reminders(db, bridge),
@@ -156,7 +156,7 @@ def create_app(port: int, token: str | None = None) -> FastAPI:
             _remove_runtime()
             log.info("backend stopped")
 
-    app = FastAPI(title="JARVIS backend", version=__version__, lifespan=lifespan)
+    app = FastAPI(title="AERON backend", version=__version__, lifespan=lifespan)
     app.state.token = token
     app.state.bridge = bridge
     app.state.server = None  # set by __main__ once uvicorn.Server exists

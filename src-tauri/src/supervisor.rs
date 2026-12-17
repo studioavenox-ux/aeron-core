@@ -80,7 +80,7 @@ impl Supervisor {
         let base = std::env::var("LOCALAPPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(|_| std::env::temp_dir());
-        let data_dir = base.join("JARVIS");
+        let data_dir = base.join("AERON");
         let _ = fs::create_dir_all(data_dir.join("logs"));
         Supervisor {
             status: Mutex::new(Status {
@@ -410,7 +410,7 @@ impl Supervisor {
         cmd.args(&launch.args)
             .current_dir(&launch.cwd)
             .env("JARVIS_PORT", port.to_string())
-            .env("JARVIS_DATA_DIR", &self.data_dir)
+            .env("AERON_DATA_DIR", &self.data_dir)
             .env("JARVIS_PARENT_PID", std::process::id().to_string())
             .env("PYTHONUNBUFFERED", "1")
             .env("PYTHONUTF8", "1");

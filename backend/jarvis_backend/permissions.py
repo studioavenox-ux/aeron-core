@@ -35,9 +35,9 @@ CAPABILITIES: dict[str, tuple[str, bool]] = {
     "coding_agents": ("Hand coding jobs to Claude Code, OpenCode or OpenHands, which change files by themselves", True),
 }
 POLICIES = ("allow", "ask", "block")
-ALLOWED_BY_DEFAULT = frozenset({"see_screen", "read_messages", "downloads"})
+ALLOWED_BY_DEFAULT = frozenset()  # AERON starts with no capability grants.
 # What "Full control" (the owner's own PC) allows without asking.
-FULL_CONTROL = frozenset({"change_files", "delete_files", "run_commands", "end_processes", "close_windows", "location", "calendar"})
+FULL_CONTROL = frozenset()  # Broad full-control mode is intentionally disabled in AERON.
 
 RISKY_CLICK = re.compile(
     r"\b(send|pay|payment|buy|purchase|order|checkout|check out|delete|remove|uninstall|erase|format|wipe|submit|post|publish|tweet|"
