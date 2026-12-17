@@ -20,7 +20,7 @@
 | `U-8R.13` | Permission revocation: `D` — Comprehensive Permission Revocation | `CONFIRMED` | Owner v1.1 request Part 2; H1/H2; raw-byte inspection and SHA-256 audit recorded 2026-12-17 | Exact original question/alternatives unresolved except reported U-8R.6 alternatives. |
 | `U-8R.14` | Notifications: `D` — Comprehensive Security Notifications | `CONFIRMED` | Owner v1.1 request Part 2; H1/H2; raw-byte inspection and SHA-256 audit recorded 2026-12-17 | Exact original question/alternatives unresolved except reported U-8R.6 alternatives. |
 | `U-8R.15` | Governance: `C` — Shared Governance | `CONFIRMED` | Owner v1.1 request Part 2; H1/H2; raw-byte inspection and SHA-256 audit recorded 2026-12-17 | Exact original question/alternatives unresolved except reported U-8R.6 alternatives. |
-| `U8R-DETAILS` | U-8R.4, .6, .9, .11, .15 reported descriptions | `RECOVERED` | Owner v1.1 request Part 2; H1–H4 raw-byte inspection/hash audit recorded 2026-12-17 | GPT-6 source-text comparison reported; Arena has not independently verified original bytes. |
+| `U8R-DETAILS` | U-8R.4, .6, .9, .11, .15 reported descriptions | `RECOVERED` | Owner v1.1 request Part 2; H1–H4 raw-byte inspection/hash audit recorded 2026-12-17 | The five descriptions are recovered; full U-8R question/alternative wording remains incomplete. Hashes identify the inspected H1–H4 source copies. |
 | `U8R-CUSTOM` | U-8R.5 custom policy follow-up | `UNRESOLVED` | Owner v1.1 request Part 2 | Not invented. |
 | `U8R-OLD` | v1.0 ten-item summary as complete decision set | `SUPERSEDED` | v1.0 pack; Owner v1.1 correction | No inferred mappings. |
 | `ADR-HIST-001` | C — Core-Led Governance | `CONFIRMED` | Owner v1.1 request Part 4; H2/H4 directly inspected and raw-byte hashes recorded 2026-12-17 | Routine governance led by Core. |
@@ -42,7 +42,7 @@
 | `U-7-E` | `D — Complete Contextual Memory` identity, with recovered question and A–E options | `CONFIRMED` | H4 §5.1 | Question/options recovered; does not replace A–D or establish the complete original U-7. |
 | `REC-U7` | Complete original U-7 body/chronology and U-7-A–D original questions/options | `UNRESOLVED` | H1 §3.7; H4 §5.1 | Separate recovered records do not establish the full original U-7; no precedence or missing letter is inferred. |
 | `REC-U8` | Original U-8 canonical text | `UNRESOLVED` | `U-08-ORIGINAL.md`, blob `5f72b9c9…` | Kept separate from U-8R; no clauses invented. |
-| `REC-U8R` | Replacement U-8R canonical text | `UNRESOLVED` | `U-08R-REPLACEMENT.md`, blob `422a0c53…` | Fifteen selections confirmed by Owner; GPT-6 reviewed historical text per Owner; full original text and byte integrity remain unresolved to Arena. |
+| `REC-U8R` | Replacement U-8R canonical text and full original questions/options | `UNRESOLVED` | `U-08R-REPLACEMENT.md`, blob `422a0c53…`; H1–H4 inspected/hash-audited 2026-12-17 | Fifteen selections remain `CONFIRMED`; full original wording/options remain incomplete except reported U-8R.6 alternatives. The H1–H4 raw-byte hashes are recorded in the provenance register. |
 | `REC-ADR1` | ADR-AUTH-001 verbatim clauses | `UNRESOLVED` | `ADR-AUTH-001.md`, blob `aa7e8a51…` | Mandate `CONFIRMED`; reconstruction `PROPOSED`. |
 | `REC-ADR2` | ADR-AUTH-002 verbatim clauses | `UNRESOLVED` | `ADR-AUTH-002.md`, blob `f568793d…` | Rules `CONFIRMED`; reconstruction `PROPOSED`. |
 | `REC-ADR3` | ADR-AUTH-003 verbatim clauses | `UNRESOLVED` | `ADR-AUTH-003.md`, blob `0fc6102e…` | Rules `CONFIRMED`; reconstruction `PROPOSED`. |
