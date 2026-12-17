@@ -24,7 +24,7 @@ This source recovery does not formally lock Season 1, authorize M2 implementatio
 
 | Decision set | Primary recovered sources | Recovery boundary |
 |---|---|---|
-| U-1–U-5 | H1 §§3.1–3.5; H4 §§2.1–2.5 | Original question, all five A–E options and selected D answer are recovered. The detailed requirements are recorded; downstream implementation and any unrecorded specification detail remain subject to review. |
+| U-1–U-5 | H1 §§3.1–3.5; H4 §§2.1–2.5 | Original question, all five A–E options and selected D answer are recovered. H4 also records the confirmed requirements and future acceptance test for each. U-2's eight-mode list is an assistant proposal, not a separately confirmed exhaustive list. Downstream implementation and any unrecorded specification detail remain subject to review. |
 | U-6 | H1 §3.6; H3 §3; H4 §3 | Fourteen selections and major recorded meanings recovered. Full original transcript/questions/options and complete specialist roster details remain incomplete. |
 | U-7-A–D | H1 §3.7 | Distinct directions/selections recovered; pack-local A–D labels are not established original numbering. Original full U-7 chronology and question/option mapping remain incomplete. |
 | U-7-E | H4 §5.1 | Memory-identity question, all A–E options and D selection recovered. This is not the entire original U-7 specification. |
