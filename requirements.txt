@@ -1,5 +1,4 @@
 fastapi
-google-genai
 httpx
 psutil
 pydantic
@@ -17,8 +16,4 @@ python-docx
 openpyxl
 python-pptx
 fpdf2
-# voice (all local): microphone and speakers, wake word, speech recognition, speaker verification
 numpy
-sounddevice
-onnxruntime
-sherpa-onnx

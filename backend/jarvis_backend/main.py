@@ -155,7 +155,7 @@ def create_app(port: int, token: str | None = None) -> FastAPI:
             _remove_runtime()
             log.info("backend stopped")
 
-    app = FastAPI(title="JARVIS backend", version=__version__, lifespan=lifespan)
+    app = FastAPI(title="AERON backend", version=__version__, lifespan=lifespan)
     app.state.token = token
     app.state.bridge = bridge
     app.state.server = None  # set by __main__ once uvicorn.Server exists
