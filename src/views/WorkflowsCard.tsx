@@ -7,7 +7,7 @@ type Note = { tone: "ok" | "bad"; text: string } | null;
 type Draft = { id?: string; name: string; steps: WorkflowStep[] };
 
 const KINDS: { id: WorkflowStep["kind"]; label: string; hint: string }[] = [
-  { id: "ask", label: "Ask JARVIS", hint: "What should it do? {last} is the last result." },
+  { id: "ask", label: "Ask AERON", hint: "What should it do? {last} is the last result." },
   { id: "check", label: "Yes or no?", hint: "A question about the last result." },
   { id: "say", label: "Say aloud", hint: "What should it say?" },
   { id: "wait", label: "Wait", hint: "" },

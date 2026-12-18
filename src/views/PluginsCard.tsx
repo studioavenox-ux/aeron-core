@@ -134,7 +134,7 @@ export default function PluginsCard({ conn }: { conn: Connection | null }) {
         <h2>{t("Community catalog")}</h2>
         <p className="dim small">
           Plugins people shared, each reviewed before it's listed. To add yours, use SHARE MY SKILLS below and send the file as a pull request
-          to <a href={CATALOG_REPO} target="_blank" rel="noreferrer">community/</a> in the JARVIS repository.
+          to <a href={CATALOG_REPO} target="_blank" rel="noreferrer">community/</a> in the AERON repository.
         </p>
         {catalogError && <p className="bad small">{catalogError}</p>}
         {catalog && !catalog.length && <p className="dim small">The catalog is empty.</p>}

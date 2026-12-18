@@ -317,7 +317,7 @@ class Backups(unittest.TestCase):
         a.automations.save("Disk watch", "Check the drives", "interval", every_min=60)
         a.calendar.add_local("Dentist", datetime(2027, 1, 5, 16), datetime(2027, 1, 5, 17), False)
 
-        path = self.root / "x.jarvisbackup"
+        path = self.root / "x.aeronbackup"
         a.backup.write(path, "passphrase-1", include_secrets=False)
         self.assertNotIn(b"lo-fi", path.read_bytes())
         got = b.backup.read(path, "passphrase-1")
@@ -343,7 +343,7 @@ class Backups(unittest.TestCase):
         self.assertTrue(a.backup.sync_once()["wrote"])
         self.assertEqual(b.backup.sync_once()["brought"].get("memories"), 1)
         self.assertEqual([m["content"] for m in b.memory.export()], ["Prefers green tea"])
-        self.assertEqual(len(list(folder.glob("*.jarvisbackup"))), 2)  # one file per PC
+        self.assertEqual(len(list(folder.glob("*.aeronbackup"))), 2)  # one file per PC
         self.assertNotIn("same passphrase", json.dumps(b.backup.snapshot(True)["secrets"]))
 
         # deleted on b: not brought back from a's (older) file

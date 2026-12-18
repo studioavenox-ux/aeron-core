@@ -6,7 +6,7 @@ import type { Connection } from "../shell";
 type Note = { tone: "ok" | "bad"; text: string } | null;
 const GROUPS = ["Google and files", "Email", "Notes and work", "News", "Health"];
 
-/** Apps JARVIS can read directly, how to connect each one, and one search across all of it. */
+/** Apps AERON can read directly, how to connect each one, and one search across all of it. */
 export default function AppsCard({ conn }: { conn: Connection | null }) {
   const [apps, setApps] = useState<AppView[]>([]);
   const [open, setOpen] = useState("");
@@ -58,7 +58,7 @@ export default function AppsCard({ conn }: { conn: Connection | null }) {
     <section className="card">
       <h2>{t("Apps")}</h2>
       <p className="dim small">
-        Apps JARVIS can read by itself. It only reads: nothing here can send, change or delete anything in the app. Keys are stored
+        Apps AERON can read by itself. It only reads: nothing here can send, change or delete anything in the app. Keys are stored
         encrypted on this PC and go only to that app.
       </p>
 

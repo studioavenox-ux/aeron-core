@@ -1,7 +1,7 @@
 """Encrypted backup and sync of memory and settings between the user's PCs.
 
 A backup holds the profile and preferences, Customize > Instructions, memories, the user's skills, automations,
-JARVIS's own calendar, installed plugins and the heartbeat list; keys and tokens only when the user asks for them.
+AERON's own calendar, installed plugins and the heartbeat list; keys and tokens only when the user asks for them.
 It is compressed and encrypted with a passphrase only the user knows (scrypt, then AES-256-GCM): without it the file
 is unreadable, and any change to the file is detected.
 
@@ -27,7 +27,7 @@ from typing import Any
 log = logging.getLogger("jarvis.backup")
 
 FORMAT = "jarvis-backup"
-SUFFIX = ".jarvisbackup"
+SUFFIX = ".aeronbackup"
 SCRYPT = {"n": 2 ** 15, "r": 8, "p": 1}
 MIN_PASSPHRASE = 8
 SYNC_EVERY_S = 600
@@ -62,11 +62,11 @@ def peek(blob: bytes) -> dict[str, Any]:
     try:
         f = json.loads(blob.decode("utf-8"))
     except ValueError as e:
-        raise BackupError("That isn't a JARVIS backup file.") from e
+        raise BackupError("That isn't a AERON backup file.") from e
     if not isinstance(f, dict) or f.get("format") != FORMAT:
-        raise BackupError("That isn't a JARVIS backup file.")
+        raise BackupError("That isn't a AERON backup file.")
     if f.get("version") != 1:
-        raise BackupError("That backup was made by a newer JARVIS; update this one first.")
+        raise BackupError("That backup was made by a newer AERON; update this one first.")
     return f
 
 
@@ -79,7 +79,7 @@ def decrypt(blob: bytes, passphrase: str) -> dict[str, Any]:
     kdf = f["kdf"]
     params = {"n": int(kdf["n"]), "r": int(kdf["r"]), "p": int(kdf["p"])}
     if params["n"] > 2 ** 20 or params["r"] > 16 or params["p"] > 4:
-        raise BackupError("That backup asks for unreasonable settings; it wasn't made by JARVIS.")
+        raise BackupError("That backup asks for unreasonable settings; it wasn't made by AERON.")
     try:
         plain = AESGCM(_key(passphrase, base64.b64decode(kdf["salt"]), params)).decrypt(
             base64.b64decode(f["nonce"]), base64.b64decode(f["data"]), json.dumps(head, sort_keys=True).encode())
@@ -248,7 +248,7 @@ class Backup:
     def own_file(self, folder: Path) -> Path:
         d = self.device()
         name = re.sub(r"[^\w -]", "", d["name"]).strip() or "PC"
-        return folder / f"JARVIS sync - {name} {d['id']}{SUFFIX}"
+        return folder / f"AERON sync - {name} {d['id']}{SUFFIX}"
 
     def sync_once(self) -> dict[str, Any]:
         """Bring in what the other PCs wrote since last time, then write this PC's own file if anything changed."""
@@ -263,7 +263,7 @@ class Backup:
         applied = self._meta("sync_applied", {})
         brought: dict[str, int] = {}
         others = []
-        for f in sorted(folder.glob(f"JARVIS sync - *{SUFFIX}")):
+        for f in sorted(folder.glob(f"AERON sync - *{SUFFIX}")):
             if f == mine:
                 continue
             try:

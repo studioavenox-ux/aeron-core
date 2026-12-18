@@ -60,5 +60,11 @@ jobs:
           $env:PYTHONPATH = "$(Resolve-Path .\backend);$(Resolve-Path .\common)"
           python -m unittest discover -s backend/tests -p "test_aeron_policy.py" -v
 
+      - name: Run upstream backup and sync regression tests
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH = "$(Resolve-Path .\\backend);$(Resolve-Path .\\common)"
+          python -m unittest discover -s backend/tests -p "test_features.py" -v
+
       - name: Check whitespace errors
         run: git diff --check

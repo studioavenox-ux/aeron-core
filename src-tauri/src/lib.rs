@@ -45,11 +45,11 @@ pub fn run() {
         .manage(sup)
         .invoke_handler(tauri::generate_handler![get_status, get_connection, restart_services])
         .setup(move |app| {
-            let show = MenuItem::with_id(app, "show", "Show JARVIS", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Quit JARVIS", true, None::<&str>)?;
+            let show = MenuItem::with_id(app, "show", "Show AERON", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit AERON", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &quit])?;
             let mut tray = TrayIconBuilder::new()
-                .tooltip("JARVIS")
+                .tooltip("AERON")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
@@ -84,7 +84,7 @@ pub fn run() {
             }
         })
         .build(tauri::generate_context!())
-        .expect("failed to build the JARVIS application")
+        .expect("failed to build the AERON application")
         .run(move |_app, event| {
             if let RunEvent::Exit = event {
                 sup_for_exit.shutdown();

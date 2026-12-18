@@ -161,7 +161,7 @@ export default function MemoryView({ conn }: { conn: Connection | null }) {
         )}
         {items.length === 0 && (
           <li className="dim">
-            {q || type ? "Nothing matches." : "Nothing remembered yet. JARVIS saves durable facts from your conversations."}
+            {q || type ? "Nothing matches." : "Nothing remembered yet. AERON saves durable facts from your conversations."}
           </li>
         )}
       </ul>

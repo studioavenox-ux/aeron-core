@@ -69,7 +69,7 @@ export default function CalendarCard({ conn }: { conn: Connection | null }) {
           {!draft && <button onClick={() => { setNote(null); setDraft(EMPTY()); }}>{t("+ NEW EVENT")}</button>}
         </div>
         <p className="dim small">
-          Everything from JARVIS's own calendar, the calendars you link below and, if you turn it on, Outlook on this PC. You can
+          Everything from AERON's own calendar, the calendars you link below and, if you turn it on, Outlook on this PC. You can
           also just ask: “what's on tomorrow?”, “find me an hour on Friday”, “add the dentist on the 12th at 4”.
         </p>
 
@@ -103,7 +103,7 @@ export default function CalendarCard({ conn }: { conn: Connection | null }) {
               <label>
                 <span>{t("Add to")}</span>
                 <select value={draft.calendar} onChange={(e) => setDraft({ ...draft, calendar: e.target.value as NewEvent["calendar"] })}>
-                  <option value="jarvis">{t("JARVIS's calendar")}</option>
+                  <option value="jarvis">{t("AERON's calendar")}</option>
                   <option value="outlook">{t("Outlook on this PC")}</option>
                   <option value="google">{t("Google Calendar (opens it)")}</option>
                   <option value="outlook_web">{t("Outlook on the web (opens it)")}</option>
@@ -158,7 +158,7 @@ export default function CalendarCard({ conn }: { conn: Connection | null }) {
       <section className="card">
         <h2>{t("Linked calendars")}</h2>
         <p className="dim small">
-          Link a calendar by its private address, with no sign-in and no API key. JARVIS reads it (every 10 minutes at most) and
+          Link a calendar by its private address, with no sign-in and no API key. AERON reads it (every 10 minutes at most) and
           adds events to it by opening its own new-event page for you to save.
         </p>
         <ol className="dim small steps">
@@ -166,7 +166,7 @@ export default function CalendarCard({ conn }: { conn: Connection | null }) {
             <em> Integrate calendar</em> and copy <em>Secret address in iCal format</em>.</li>
           <li><strong>Outlook.com / Microsoft 365:</strong> in Outlook on the web, Settings → Calendar → Shared calendars →
             <em> Publish a calendar</em>, choose <em>Can view all details</em>, Publish, and copy the <em>ICS</em> link.</li>
-          <li>Paste it below. The address works like a password: JARVIS keeps it encrypted and never shows it to the AI.</li>
+          <li>Paste it below. The address works like a password: AERON keeps it encrypted and never shows it to the AI.</li>
         </ol>
         {!!view?.linked.length && (
           <ul className="skills">
@@ -202,7 +202,7 @@ export default function CalendarCard({ conn }: { conn: Connection | null }) {
         <label className="switch">
           <input type="checkbox" checked={!!view?.outlook} disabled={busy || !view}
             onChange={(e) => conn && act(() => putSettings(conn, { calendar_outlook: e.target.checked }),
-              e.target.checked ? "JARVIS now reads Outlook's calendar too (Outlook opens in the background when needed)." : "Outlook is no longer read.")} />
+              e.target.checked ? "AERON now reads Outlook's calendar too (Outlook opens in the background when needed)." : "Outlook is no longer read.")} />
           <span>{t("Also use classic Outlook on this PC")} (whatever account it's signed in to; the new Outlook app can't be used)</span>
         </label>
       </section>

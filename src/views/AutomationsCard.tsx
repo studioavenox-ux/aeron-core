@@ -14,7 +14,7 @@ const EXAMPLES: AutomationDraft[] = [
 const when = (t: number | null) =>
   t ? new Date(t * 1000).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
 
-/** Jobs JARVIS does by itself on a schedule. Each run is saved in its own conversation. */
+/** Jobs AERON does by itself on a schedule. Each run is saved in its own conversation. */
 export default function AutomationsCard({ conn }: { conn: Connection | null }) {
   const [items, setItems] = useState<Automation[] | null>(null);
   const [draft, setDraft] = useState<AutomationDraft | null>(null);
@@ -60,7 +60,7 @@ export default function AutomationsCard({ conn }: { conn: Connection | null }) {
         {!draft && <button onClick={() => { setNote(null); setDraft({ ...EMPTY }); }}>+ NEW</button>}
       </div>
       <p className="dim small">
-        Jobs JARVIS does by itself on a schedule, while the app is running. Steps that need your OK still ask in the app,
+        Jobs AERON does by itself on a schedule, while the app is running. Steps that need your OK still ask in the app,
         and are declined after 2 minutes. You can also just ask: “every weekday at 9, check my mail”.
       </p>
 
@@ -76,7 +76,7 @@ export default function AutomationsCard({ conn }: { conn: Connection | null }) {
             <input value={draft.name} maxLength={80} placeholder="Morning mail" onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           </label>
           <label>
-            <span>What JARVIS should do</span>
+            <span>What AERON should do</span>
             <textarea rows={4} maxLength={4000} value={draft.prompt} placeholder="Go through my unread Gmail and tell me what needs a reply today."
               onChange={(e) => setDraft({ ...draft, prompt: e.target.value })} />
           </label>

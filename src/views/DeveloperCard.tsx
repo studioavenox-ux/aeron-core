@@ -3,7 +3,7 @@ import { DeveloperView, getDeveloper, setA2A } from "../api";
 import { t } from "../i18n";
 import type { Connection } from "../shell";
 
-/** Using JARVIS from outside its window: the command line, Python, other apps and other agents. */
+/** Using AERON from outside its window: the command line, Python, other apps and other agents. */
 export default function DeveloperCard({ conn }: { conn: Connection | null }) {
   const [view, setView] = useState<DeveloperView | null>(null);
   const [key, setKey] = useState("");
@@ -34,10 +34,11 @@ export default function DeveloperCard({ conn }: { conn: Connection | null }) {
     <section className="card">
       <h2>{t("Developers")}</h2>
       <p className="dim small">
-        These all talk to JARVIS while it's running and go through the same permissions as chat. Nothing here opens JARVIS to the network.
+        These all talk to AERON while it's running and go through the same permissions as chat. Nothing here opens AERON to the network.
       </p>
 
       <h3>{t("Command line")}</h3>
+      <p className="dim small">The command-line and Python SDK retain upstream package names in this migration baseline (<code>jarvis</code> and <code>jarvis_sdk</code>). No separately named AERON CLI is published yet.</p>
       <p className="dim small">Run <code>setup\jarvis.cmd</code>, or add the setup folder to your PATH and type <code>jarvis</code>.</p>
       <pre className="code-block">{`jarvis ask "what's on tomorrow?"\njarvis search dentist\njarvis agents`}</pre>
 
@@ -47,8 +48,8 @@ export default function DeveloperCard({ conn }: { conn: Connection | null }) {
 
       <h3>{t("MCP server")}</h3>
       <p className="dim small">
-        Add this to any app that uses MCP servers, such as Claude Desktop, VS Code or Cursor, and it can ask JARVIS and search what JARVIS
-        knows. Everything it asks JARVIS to do waits for your yes here, even with Full control on.
+        Add this to any app that uses MCP servers, such as Claude Desktop, VS Code or Cursor, and it can ask AERON and search what AERON
+        knows. Everything it asks AERON to do waits for your yes here, even with Full control on.
       </p>
       <pre className="code-block">{mcp}</pre>
 
@@ -60,8 +61,8 @@ export default function DeveloperCard({ conn }: { conn: Connection | null }) {
         </label>
       </div>
       <p className="dim small">
-        Lets AI agents on this PC send JARVIS requests at <code>{view.a2a_url}</code>, using a key. Every action they ask for waits for your yes.
-        Turning it off cancels the key. JARVIS can always ask other agents, and asks you first each time.
+        Lets AI agents on this PC send AERON requests at <code>{view.a2a_url}</code>, using a key. Every action they ask for waits for your yes.
+        Turning it off cancels the key. AERON can always ask other agents, and asks you first each time.
       </p>
       {key && (
         <>

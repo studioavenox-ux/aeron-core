@@ -58,7 +58,7 @@ export default function BackupCard({ conn }: { conn: Connection | null }) {
       <section className="card">
         <h2>{t("Backup & sync")}</h2>
         <p className="dim small">
-          A backup holds your settings, instructions, memories, skills, automations, JARVIS's calendar, plugins and heartbeat list,
+          A backup holds your settings, instructions, memories, skills, automations, AERON's calendar, plugins and heartbeat list,
           encrypted with a passphrase only you know. Without it nobody can open the file, including you: write it down somewhere safe.
         </p>
         <div className="grid2">
@@ -85,7 +85,7 @@ export default function BackupCard({ conn }: { conn: Connection | null }) {
 
         <h3>{t("Restore")}</h3>
         <p className="dim small">Brings a backup in: adds what's missing and updates what changed. Nothing here is deleted.</p>
-        <input type="file" accept=".jarvisbackup" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        <input type="file" accept=".aeronbackup,.jarvisbackup" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         <div className="grid2">
           <label>
             <span>{t("Passphrase")}</span>
@@ -113,7 +113,7 @@ export default function BackupCard({ conn }: { conn: Connection | null }) {
                 await saveSync(conn, { enabled: e.target.checked, folder: sync.folder, include_secrets: sync.include_secrets,
                   ...(sync.passphrase ? { passphrase: sync.passphrase } : {}) });
                 setSync({ ...sync, passphrase: "" });
-                return e.target.checked ? "Sync is on: JARVIS checks the folder every 10 minutes." : "Sync is off.";
+                return e.target.checked ? "Sync is on: AERON checks the folder every 10 minutes." : "Sync is off.";
               })} />
             <span>{view.enabled ? t("On") : t("Off")}</span>
           </label>
@@ -125,7 +125,7 @@ export default function BackupCard({ conn }: { conn: Connection | null }) {
         </p>
         <label>
           <span>{t("Sync folder")}</span>
-          <input value={sync.folder} placeholder="C:\Users\you\OneDrive\JARVIS" onChange={(e) => setSync({ ...sync, folder: e.target.value })} />
+          <input value={sync.folder} placeholder="C:\Users\you\OneDrive\AERON" onChange={(e) => setSync({ ...sync, folder: e.target.value })} />
         </label>
         {!!view.suggested.length && (
           <div className="chips">

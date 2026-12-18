@@ -23,7 +23,7 @@ export default function SystemCard({ conn }: { conn: Connection | null }) {
     try {
       const r = await setAutostart(conn, on);
       setAuto(r.starts_with_windows);
-      setNote({ tone: "ok", text: on ? "JARVIS will start when you sign in to Windows." : "JARVIS won't start with Windows." });
+      setNote({ tone: "ok", text: on ? "AERON will start when you sign in to Windows." : "AERON won't start with Windows." });
     } catch (e) {
       setNote({ tone: "bad", text: (e as Error).message });
     } finally {
@@ -36,7 +36,7 @@ export default function SystemCard({ conn }: { conn: Connection | null }) {
       <h2>System</h2>
       <label className="switch">
         <input type="checkbox" checked={!!autostart} disabled={busy || autostart === null} onChange={(e) => toggle(e.target.checked)} />
-        <span>Start JARVIS when I sign in to Windows</span>
+        <span>Start AERON when I sign in to Windows</span>
       </label>
       <div className="field-row">
         <button className="deny" onClick={() => conn && stopEverything(conn).then(() => setNote({ tone: "ok", text: "Stopped everything." }))}>

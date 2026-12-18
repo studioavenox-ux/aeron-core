@@ -29,11 +29,11 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "connectors", label: "Connectors" },
   { id: "keys", label: "API keys" },
 ];
-const TAB_KEY = "jarvis.customizeTab";
+const TAB_KEY = "aeron.customizeTab";
 const MAX_INSTRUCTIONS = 4000;
 const EMPTY = { name: "", when_to: "", body: "", enabled: true };
 
-/** One place to shape JARVIS: how it behaves, the skills it follows, and what it is connected to. */
+/** One place to shape AERON: how it behaves, the skills it follows, and what it is connected to. */
 export default function CustomizeView({ conn }: { conn: Connection | null }) {
   const [tab, setTab] = useState<Tab>(() => {
     try {
@@ -101,7 +101,7 @@ function Instructions({ conn }: { conn: Connection | null }) {
       const s = await putSettings(conn, { instructions: text.trim() });
       setSaved(s.instructions ?? "");
       setText(s.instructions ?? "");
-      setNote({ tone: "ok", text: text.trim() ? "Saved. JARVIS follows these from the next message on." : "Cleared." });
+      setNote({ tone: "ok", text: text.trim() ? "Saved. AERON follows these from the next message on." : "Cleared." });
     } catch (e) {
       setNote({ tone: "bad", text: (e as Error).message });
     } finally {
@@ -113,7 +113,7 @@ function Instructions({ conn }: { conn: Connection | null }) {
     <section className="card">
       <h2>{tr("Instructions")}</h2>
       <p className="dim small">
-        How you want JARVIS to behave, in your own words. It reads these before every chat and voice conversation. They can shape its style
+        How you want AERON to behave, in your own words. It reads these before every chat and voice conversation. They can shape its style
         and habits, but never loosen the permission and safety rules.
       </p>
       <textarea
@@ -190,7 +190,7 @@ function Skills({ conn }: { conn: Connection | null }) {
           {!draft && <button onClick={() => { setNote(null); setDraft({ ...EMPTY }); }}>+ NEW SKILL</button>}
         </div>
         <p className="dim small">
-          Steps you want JARVIS to follow for a kind of request. It uses a skill when your message names it or matches its “use when”.
+          Steps you want AERON to follow for a kind of request. It uses a skill when your message names it or matches its “use when”.
         </p>
 
         {draft && (
@@ -247,9 +247,9 @@ function Skills({ conn }: { conn: Connection | null }) {
       </section>
 
       <section className="card">
-        <h2>Learned by JARVIS</h2>
+        <h2>Learned by AERON</h2>
         <p className="dim small">
-          Jobs of three or more steps that worked. JARVIS uses one as a guide when a similar request comes in, and stops offering it if it keeps
+          Jobs of three or more steps that worked. AERON uses one as a guide when a similar request comes in, and stops offering it if it keeps
           failing.
         </p>
         {!learned.length && <p className="dim small">Nothing learned yet.</p>}

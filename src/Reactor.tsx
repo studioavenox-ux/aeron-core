@@ -35,10 +35,10 @@ const BARS = 64;
 
 /** The arc reactor. Every moving part is its own layer moved by CSS transform/opacity, so the glow
  *  filters are painted once and the compositor does the rest. Outer instrument rings turn at their
- *  own speeds and spin up with activity, a light chases round the coils while JARVIS thinks, the
+ *  own speeds and spin up with activity, a light chases round the coils while AERON thinks, the
  *  lens turns in the hub, the core surges with each streamed chunk and fires a shockwave on send.
  *  While anyone talks, the real loudness of the voice ("jarvis:levels", 50 ms apart) drives the core,
- *  a ripple ring and a ring of sound bars; while JARVIS thinks, comets orbit the hub and a scanner sweeps. */
+ *  a ripple ring and a ring of sound bars; while AERON thinks, comets orbit the hub and a scanner sweeps. */
 export default function Reactor({ activity, label }: { activity: Activity; label: string }) {
   const halo = useRef<SVGSVGElement>(null);
   const coilsLit = useRef<SVGSVGElement>(null);
@@ -224,7 +224,7 @@ export default function Reactor({ activity, label }: { activity: Activity; label
   );
 
   return (
-    <div className={`reactor ${activity}`} role="img" aria-label={`JARVIS arc reactor: ${label}`}>
+    <div className={`reactor ${activity}`} role="img" aria-label={`AERON arc reactor: ${label}`}>
       <svg ref={halo} className="layer" viewBox="0 0 400 400" style={{ opacity: 0.6 }}>
         <defs>
           <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
@@ -399,12 +399,12 @@ export default function Reactor({ activity, label }: { activity: Activity; label
       <svg ref={coilsLit} className="layer spin" viewBox="0 0 400 400" style={{ opacity: 0.3 }}>
         <g filter="url(#bloom)">{range(COILS).map((i) => coil(i, true))}</g>
       </svg>
-      {/* the chase light that runs round the coils while JARVIS works */}
+      {/* the chase light that runs round the coils while AERON works */}
       <svg ref={chase} className="layer spin" viewBox="0 0 400 400" style={{ opacity: 0.3 }}>
         <path d={sector(104, 160, 48)} fill="url(#sweep)" filter="url(#bloom)" />
       </svg>
 
-      {/* data ring just inside the coils: broken arcs that race while JARVIS thinks */}
+      {/* data ring just inside the coils: broken arcs that race while AERON thinks */}
       <svg ref={ringC} className="layer spin" viewBox="0 0 400 400">
         <g fill="none" stroke="var(--core)" filter="url(#softglow)" strokeLinecap="round">
           {[0, 60, 105, 180, 250, 290].map((from, i) => (

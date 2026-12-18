@@ -7,14 +7,14 @@ type Note = { tone: "ok" | "bad"; text: string } | null;
 const when = (s: number | null | undefined) => (s ? new Date(s * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : "—");
 const WAITING: Record<string, string> = {
   off: "Off.",
-  "nothing to check": "Add something to check, and JARVIS starts looking.",
+  "nothing to check": "Add something to check, and AERON starts looking.",
   "not yet": "Waiting for the next check.",
   "quiet hours": "Quiet hours: no checks until they end.",
   "you're away": "Paused while you're away from the PC.",
   busy: "Waiting: a task or a conversation is running.",
 };
 
-/** A short list JARVIS goes through every so often, speaking up only when something needs the user. */
+/** A short list AERON goes through every so often, speaking up only when something needs the user. */
 export default function HeartbeatCard({ conn }: { conn: Connection | null }) {
   const [view, setView] = useState<HeartbeatView | null>(null);
   const [draft, setDraft] = useState<HeartbeatConfig & { text: string } | null>(null);
@@ -66,7 +66,7 @@ export default function HeartbeatCard({ conn }: { conn: Connection | null }) {
         </label>
       </div>
       <p className="dim small">
-        Every so often JARVIS goes through this list on its own and says something only when one of them needs you. It only looks:
+        Every so often AERON goes through this list on its own and says something only when one of them needs you. It only looks:
         it never sends, buys, deletes or changes anything during a check. Quiet checks leave nothing behind; each one uses one AI request.
       </p>
 

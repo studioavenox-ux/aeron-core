@@ -11,7 +11,7 @@ const EXAMPLES = [
 ];
 const when = (s: number | null) => (s ? new Date(s * 1000).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" }) : "never");
 
-/** Goals JARVIS keeps working on over days or weeks, each with a notebook it carries between wakes. */
+/** Goals AERON keeps working on over days or weeks, each with a notebook it carries between wakes. */
 export default function AgentsCard({ conn }: { conn: Connection | null }) {
   const [agents, setAgents] = useState<AgentView[]>([]);
   const [draft, setDraft] = useState<typeof EMPTY & { id?: string }>(EMPTY);
@@ -51,7 +51,7 @@ export default function AgentsCard({ conn }: { conn: Connection | null }) {
     <section className="card">
       <h2>{t("Agents")}</h2>
       <p className="dim small">
-        A goal JARVIS keeps working on by itself. It wakes every so often, carries on from its notebook, and speaks only when it has
+        A goal AERON keeps working on by itself. It wakes every so often, carries on from its notebook, and speaks only when it has
         something to tell you. Each wake uses one AI request, and a step that needs your yes waits in the app.
       </p>
 

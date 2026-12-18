@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ApiKeys, deleteApiKey, getApiKeys, saveApiKey } from "../api";
 import type { Connection } from "../shell";
 
-/** Keys for public APIs JARVIS can call (weather, news, ...). Stored encrypted; JARVIS uses them but never sees them. */
+/** Keys for public APIs AERON can call (weather, news, ...). Stored encrypted; AERON uses them but never sees them. */
 export default function ApiKeysCard({ conn }: { conn: Connection | null }) {
   const [info, setInfo] = useState<ApiKeys | null>(null);
   const [service, setService] = useState("");
@@ -20,7 +20,7 @@ export default function ApiKeysCard({ conn }: { conn: Connection | null }) {
     try {
       const r = await saveApiKey(conn, service.trim(), key.trim());
       setInfo(info && { ...info, saved: r.saved });
-      setNote({ tone: "ok", text: `Saved. JARVIS can now use ${service.trim()}.` });
+      setNote({ tone: "ok", text: `Saved. AERON can now use ${service.trim()}.` });
       setService("");
       setKey("");
     } catch (e) {
@@ -43,7 +43,7 @@ export default function ApiKeysCard({ conn }: { conn: Connection | null }) {
     <section className="card">
       <h2>API keys</h2>
       <p className="dim small">
-        JARVIS can use all {info ? info.catalog.toLocaleString() : "~2,200"} APIs from the public-apis list. About half need no key; for the
+        AERON can use all {info ? info.catalog.toLocaleString() : "~2,200"} APIs from the public-apis list. About half need no key; for the
         others, get a free key from the API's site and save it here. Keys are encrypted on this PC and never shown to the AI.
       </p>
       {!!info?.saved.length && (

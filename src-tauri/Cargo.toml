@@ -1,11 +1,11 @@
 [package]
-name = "jarvis"
+name = "aeron"
 version = "0.1.0"
-description = "JARVIS personal assistant"
+description = "AERON remote-first desktop AI assistant"
 edition = "2021"
 
 [lib]
-name = "jarvis_lib"
+name = "aeron_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

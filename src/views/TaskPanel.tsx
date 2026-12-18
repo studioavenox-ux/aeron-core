@@ -5,10 +5,10 @@ import type { Connection } from "../shell";
 const STATUS: Record<string, string> = {
   running: "Working",
   paused: "Paused",
-  taken_over: "Your turn: JARVIS is waiting",
+  taken_over: "Your turn: AERON is waiting",
 };
 
-/** The running task: its plan, the step JARVIS is on, the last few actions, and the user's controls.
+/** The running task: its plan, the step AERON is on, the last few actions, and the user's controls.
  *  After a restart, an interrupted task is offered here instead. */
 export default function TaskPanel({ conn }: { conn: Connection | null }) {
   const [task, setTask] = useState<TaskView | null>(null);
@@ -95,7 +95,7 @@ export default function TaskPanel({ conn }: { conn: Connection | null }) {
   if (offer) {
     return (
       <aside className="task-panel glass" aria-label="Interrupted task">
-        <div className="task-head"><strong>Interrupted when JARVIS closed</strong></div>
+        <div className="task-head"><strong>Interrupted when AERON closed</strong></div>
         <div className="task-goal">{offer.goal}</div>
         {offer.done_steps.length > 0 && <p className="dim small">{offer.done_steps.length} steps were done.</p>}
         <div className="task-buttons">

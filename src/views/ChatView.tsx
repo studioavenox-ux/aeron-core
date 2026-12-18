@@ -1,5 +1,5 @@
 import { KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ActionEvent, BROWSER_TOOLS, Message, answerConfirmation, forSpeech, getMessages, listenNow, speak, streamChat, toggleBrowserPanel } from "../api";
+import { ActionEvent, BROWSER_TOOLS, Message, answerConfirmation, forSpeech, getMessages, speak, streamChat, toggleBrowserPanel } from "../api";
 import { Activity, emitPulse, emitSend } from "../fx/activity";
 import { t } from "../i18n";
 import type { Connection } from "../shell";
@@ -14,7 +14,7 @@ const ICON: Record<ActionEvent["status"], string> = {
   declined: "⊘",
 };
 
-/** One action JARVIS took. Risky ones become an Allow/Deny card until answered. */
+/** One action AERON took. Risky ones become an Allow/Deny card until answered. */
 function ActionRow({ a, live, onAnswer }: { a: ActionEvent; live: boolean; onAnswer: (ok: boolean) => void }) {
   const [answered, setAnswered] = useState(false);
   if (a.status === "awaiting_confirmation" && live) {
@@ -52,8 +52,10 @@ function ActionRow({ a, live, onAnswer }: { a: ActionEvent; live: boolean; onAns
 type Notice = { tone: "warn" | "bad" | "dim"; text: string };
 type Voice = "off" | "listening" | "transcribing" | "speaking" | "connecting" | "live";
 
+const VOICE_OUTPUT_ENABLED = false;
+
 const HINT: Record<Voice, string> = {
-  off: "Just say “Jarvis”, “hello” or what you need",
+  off: "Just say “AERON”, “hello” or what you need",
   connecting: "Connecting…",
   live: "Listening. Just talk",
   speaking: "Speaking. Talk to interrupt",
@@ -61,13 +63,9 @@ const HINT: Record<Voice, string> = {
   transcribing: "Understanding…",
 };
 
-const INPUT_KEY = "jarvis.input"; // remembers whether the keyboard was chosen over voice
+const INPUT_KEY = "aeron.input"; // remembers whether the keyboard was chosen over voice
 function prefersText(): boolean {
-  try {
-    return localStorage.getItem(INPUT_KEY) === "text";
-  } catch {
-    return false;
-  }
+  return true; // Voice is disabled in the AERON migration build.
 }
 
 function greeting(address: string) {
@@ -104,7 +102,7 @@ export default function ChatView({
   const abort = useRef<AbortController | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
-  // Voice is the normal way to talk to JARVIS; the text box is optional.
+  // Voice is the normal way to talk to AERON; the text box is optional.
   const [typing, setTyping] = useState(prefersText);
   const chooseText = (on: boolean) => {
     setTyping(on);
@@ -180,13 +178,13 @@ export default function ChatView({
     abort.current = ctrl;
     let failed = false;
     let full = "";
-    // JARVIS always answers out loud, typed or spoken: each sentence is spoken as soon as it has streamed in, instead of
+    // AERON always answers out loud, typed or spoken: each sentence is spoken as soon as it has streamed in, instead of
     // waiting for the whole reply. Everything on screen is spoken, however long; a finished code block is announced
     // ("The code is on screen") and speech carries on after it. A code block still streaming in is waited for.
     let said = 0;
     let firstSpeech = true;
     const sayUpTo = (final: boolean) => {
-      if (!conn) return;
+      if (!VOICE_OUTPUT_ENABLED || !conn) return;
       const blocks = full.replace(/```[\s\S]*?```/g, "\n⟦code⟧\n");  // finished blocks: stable as the reply grows
       const open = blocks.indexOf("```");  // only a block still streaming in has a bare fence left
       const text = open >= 0 ? blocks.slice(0, open) : blocks;
@@ -224,7 +222,7 @@ export default function ChatView({
       setLines((l) => l.map((x) => (x.id === tempReply ? { ...x, content: x.content + piece } : x)));
     };
     try {
-      await streamChat(conn, { message: text, conversation_id: conversationId, voice: spoken !== undefined }, ctrl.signal, {
+      await streamChat(conn, { message: text, conversation_id: conversationId, voice: false }, ctrl.signal, {
         meta: (d) => {
           if (d.conversation_id !== ownConversation.current) {
             ownConversation.current = d.conversation_id;
@@ -281,10 +279,7 @@ export default function ChatView({
   };
 
   // Push-to-talk: the mic button or Ctrl+Space anywhere in the window starts listening at once.
-  const talk = () => {
-    if (!conn) return;
-    listenNow(conn).catch((e) => setNotice({ tone: "bad", text: (e as Error).message }));
-  };
+  const talk = () => setNotice({ tone: "dim", text: "Voice input is disabled in this AERON migration build." });
   const talkRef = useRef(talk);
   talkRef.current = talk;
   useEffect(() => {
@@ -323,13 +318,13 @@ export default function ChatView({
           <div className="hello">
             <div className="hello-line">{greeting(address)}</div>
             <div className="hello-sub">
-              {!typing ? "Voice mode. Just talk to me." : configured ? "Systems ready. What do you need?" : "Connect an AI provider in Settings to bring me online."}
+              {!typing ? "Voice input is disabled in this migration build. Type a message to begin." : configured ? "Systems ready. What do you need?" : "Connect an AI provider in Settings to bring me online."}
             </div>
           </div>
         )}
         {lines.map((m) => (
           <div key={m.id} className={`msg ${m.role}`}>
-            {m.role === "model" && <div className="who">JARVIS</div>}
+            {m.role === "model" && <div className="who">AERON</div>}
             {!!m.actions?.length && (
               <ul className="acts">
                 {m.actions.map((a) => (
@@ -340,7 +335,7 @@ export default function ChatView({
             <div className="text">
               {m.content}
               {m.pending && !m.content && (
-                <span className="thinking" role="status" aria-label="JARVIS is thinking">
+                <span className="thinking" role="status" aria-label="AERON is thinking">
                   <span className="thinking-text">Thinking</span>
                   <span className="thinking-bar" />
                 </span>
@@ -366,7 +361,7 @@ export default function ChatView({
               className={`orb-mic v-${voice}`}
               disabled={!conn}
               onClick={talk}
-              aria-label={voice === "off" ? "Talk to JARVIS" : "End the conversation"}
+              aria-label={voice === "off" ? "Talk to AERON" : "End the conversation"}
               title={voice === "off" ? "Talk (Ctrl+Space)" : "End (or say “that's all”)"}
             >
               <span className="orb-ring" />
@@ -380,22 +375,18 @@ export default function ChatView({
           </div>
         ) : (
         <div className={`composer ${streaming ? "busy" : ""}`}>
-          <button className="mic to-voice" onClick={() => chooseText(false)} aria-label="Back to voice" title="Back to voice mode">
-            <svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" /></svg>
-          </button>
+          
           <textarea
             ref={box}
             rows={1}
-            placeholder={configured ? t("Ask JARVIS…") : t("No AI provider connected")}
+            placeholder={configured ? t("Ask AERON…") : t("No AI provider connected")}
             value={input}
             disabled={!configured || !conn}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={onKey}
-            aria-label="Message JARVIS"
+            aria-label="Message AERON"
           />
-          <button className="mic" disabled={!configured || !conn || streaming} onClick={talk} aria-label="Talk to JARVIS" title="Talk (Ctrl+Space)">
-            <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>
-          </button>
+          
           {streaming ? (
             <button className="send stop" onClick={() => abort.current?.abort()} aria-label="Stop generating" title="Stop">
               <svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" /></svg>

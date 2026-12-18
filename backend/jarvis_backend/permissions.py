@@ -28,7 +28,7 @@ CAPABILITIES: dict[str, tuple[str, bool]] = {
     "downloads": ("Download files", True),
     "location": ("Know where this PC is (for maps, directions and places near you)", True),
     "send_data_out": ("Send to a website after reading private data (files, mail, messages, the screen)", True),
-    "connectors": ("Act through connectors (Slack, Notion, GitHub...): reading is always allowed", True),
+    "connectors": ("Call tools exposed by connected services", True),
     "automations": ("Create or delete automations (jobs JARVIS runs by itself on a schedule)", True),
     "calendar": ("Add or delete calendar events", True),
     "other_agents": ("Send requests to other AI agents", True),
@@ -79,7 +79,7 @@ def _near_me(name: str, args: dict[str, Any]) -> bool:
 
 
 def capability(spec: ToolSpec, args: dict[str, Any]) -> str | None:
-    """The kind of action a tool call is, or None when it needs no permission."""
+    """The approval capability for a tool call; unknown tools always map to other_actions."""
     name = spec.name
     if spec.risk in ("connector", "connector_read"):
         return "connectors" if spec.risk == "connector" else "other_actions"
