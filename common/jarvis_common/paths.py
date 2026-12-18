@@ -10,7 +10,7 @@ def data_dir() -> Path:
     if env:
         base = Path(env)
     else:
-        base = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "JARVIS"
+        base = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "AERON-Desktop"
     base.mkdir(parents=True, exist_ok=True)
     return base
 

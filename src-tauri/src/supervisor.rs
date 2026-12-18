@@ -80,7 +80,7 @@ impl Supervisor {
         let base = std::env::var("LOCALAPPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(|_| std::env::temp_dir());
-        let data_dir = base.join("JARVIS");
+        let data_dir = base.join("AERON-Desktop");
         let _ = fs::create_dir_all(data_dir.join("logs"));
         Supervisor {
             status: Mutex::new(Status {

@@ -25,8 +25,8 @@ DEFAULTS: dict[str, Any] = {
     "user_name": "",
     "address": "sir",
     "proactive_alerts": True,
-    "voice_enabled": True,
-    "startup_briefing": True,  # JARVIS speaks first on launch: system health, open apps and processes
+    "voice_enabled": False,
+    "startup_briefing": False,  # JARVIS speaks first on launch: system health, open apps and processes
     "onboarded": False,  # the first-run setup was finished (or skipped); existing installs with a key count as done
     "connectors": [],  # MCP servers: {name, kind: local|web, command, args, url, enabled}; their secrets live in secrets
     "presence_greetings": True,  # welcome the user back after they have been away a while
@@ -43,7 +43,7 @@ DEFAULTS: dict[str, Any] = {
     "sync": {},  # {enabled, folder, include_secrets}: encrypted backup and sync between PCs (backup.py)
     "apps": {},  # built-in app connections: app -> its plain settings (apps.py); tokens live in secrets
     "a2a_server": False,  # other agents on this PC may ask JARVIS for things (a2a.py)
-    "provider": "gemini",
+    "provider": "gateway",
     "provider_config": {},
     "secrets": {},
 }
@@ -88,7 +88,7 @@ class SettingsStore:
             self.load_error = f"Saved settings could not be decrypted ({e}); they were moved to {backup.name}."
             log.error(self.load_error)
         if data.get("provider") not in PRESETS:
-            data["provider"] = "gemini"
+            data["provider"] = "gateway"
         return data
 
     def _save(self) -> None:
@@ -136,8 +136,12 @@ class SettingsStore:
     def set_provider_cfg(self, provider_id: str, **fields: str) -> None:
         with self._lock:
             cfg = self._data["provider_config"].setdefault(provider_id, {})
+            if provider_id not in PRESETS:
+                raise ValueError("AERON supports only the existing OmniRoute gateway.")
             for k, v in fields.items():
                 if k in PROVIDER_FIELDS:
+                    if k == "base_url" and str(v).strip().rstrip("/") != PRESETS["gateway"]["base_url"].rstrip("/") :
+                        raise ValueError("AERON is locked to the existing OmniRoute endpoint.")
                     cfg[k] = v
             self._save()
 
