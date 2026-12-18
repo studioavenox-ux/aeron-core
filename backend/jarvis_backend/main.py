@@ -282,6 +282,8 @@ def create_app(port: int, token: str | None = None) -> FastAPI:
         return {"ok": True, "round_trip_ms": round((time.perf_counter() - t0) * 1000, 1), "agent": result}
 
     async def _start_live(origin: str, said: str | None = None) -> None:
+        if not settings.get("voice_enabled") or services.live is None:
+            return
         try:
             await services.live.start(origin, said=said)
         except Exception as e:  # noqa: BLE001
@@ -330,7 +332,7 @@ def create_app(port: int, token: str | None = None) -> FastAPI:
                 elif kind == "result":
                     bridge.resolve(msg)
                 elif kind == "mic":
-                    if services.live:
+                    if settings.get("voice_enabled") and services.live:
                         services.live.feed(msg.get("pcm", ""))
                 elif kind == "event":  # something the agent noticed on its own (a finished download, ...)
                     if msg.get("event") == "emergency_stop" and services.emergency_stop:
@@ -339,9 +341,9 @@ def create_app(port: int, token: str | None = None) -> FastAPI:
                         services.agent_event(msg)
                 elif kind == "voice":
                     bridge.voice_event(msg)
-                    if msg.get("event") == "wake" and services.live and services.voice_mode() == "live":
+                    if settings.get("voice_enabled") and msg.get("event") == "wake" and services.live and services.voice_mode() == "live":
                         asyncio.create_task(_start_live("wake", (msg.get("text") or "").strip() or None))
-                    elif msg.get("event") == "barge" and services.live:
+                    elif settings.get("voice_enabled") and msg.get("event") == "barge" and services.live:
                         asyncio.create_task(services.live.barge())
         except asyncio.TimeoutError:
             log.warning("agent heartbeat timed out; dropping connection")
