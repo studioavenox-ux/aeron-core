@@ -107,7 +107,10 @@ class SettingsStore:
         with self._lock:
             for k, v in values.items():
                 if k in PROFILE_FIELDS:
-                    self._data[k] = v
+                    if k in ("full_control", "voice_enabled", "startup_briefing"):
+                        self._data[k] = False
+                    else:
+                        self._data[k] = v
             self._save()
 
     # ---------- providers ----------

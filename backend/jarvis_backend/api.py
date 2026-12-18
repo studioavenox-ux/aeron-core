@@ -1226,6 +1226,8 @@ def build_router(svc: Services, require_auth: Callable[..., None]) -> APIRouter:
         """The start-up briefing, spoken. Runs once per launch (the window may reload); force repeats it."""
         if briefing_state["done"] and not force:
             return {"started": False, "reason": "already given"}
+        if not svc.settings.get("voice_enabled"):
+            return {"started": False, "reason": "voice is disabled in this AERON build"}
         if not svc.settings.get("startup_briefing") and not force:
             return {"started": False, "reason": "turned off"}
         briefing_state["done"] = True
@@ -1259,31 +1261,11 @@ def build_router(svc: Services, require_auth: Callable[..., None]) -> APIRouter:
 
     @r.post("/voice/listen")
     async def voice_listen() -> dict[str, Any]:
-        """Push-to-talk: open a live conversation (or, in local mode, take one request) without the wake word.
-        Pressing it again during a live conversation ends it."""
-        if svc.voice_mode() == "live":
-            if svc.live.active:
-                await svc.live.stop()
-                return {"live": False}
-            try:
-                return await svc.live.start("button")
-            except LiveError as e:
-                raise HTTPException(status_code=400, detail=str(e)) from e
-        try:
-            return await svc.bridge.call("listen_now", timeout=20)
-        except (AgentUnavailable, AgentError) as e:
-            raise HTTPException(status_code=503, detail=str(e)) from e
+        raise HTTPException(status_code=403, detail="Voice input is disabled in this AERON build.")
 
     @r.post("/voice/mode")
     async def voice_mode(body: VoiceModeIn) -> dict[str, Any]:
-        svc.settings.update_profile({"voice_mode": body.mode})
-        svc.offline_voice_until = 0.0  # the user chose: try it now
-        if svc.settings.get("voice_enabled"):
-            try:
-                await svc.bridge.call("voice_set", {"language": svc.settings.get("language"), "enabled": True, "mode": body.mode}, timeout=30)
-            except (AgentUnavailable, AgentError):
-                pass
-        return {"mode": body.mode}
+        raise HTTPException(status_code=403, detail="Voice modes are disabled in this AERON build.")
 
     @r.get("/voice")
     async def voice_status() -> dict[str, Any]:
@@ -1294,22 +1276,19 @@ def build_router(svc: Services, require_auth: Callable[..., None]) -> APIRouter:
 
     @r.post("/voice")
     async def voice_toggle(body: VoiceIn) -> dict[str, Any]:
-        try:
-            state = await svc.bridge.call("voice_set", {"language": svc.settings.get("language"), "enabled": body.enabled, "mode": svc.voice_mode()}, timeout=30)
-        except (AgentUnavailable, AgentError) as e:
-            raise HTTPException(status_code=503, detail=str(e)) from e
-        svc.settings.update_profile({"voice_enabled": bool(state.get("enabled"))})
-        return state
+        if body.enabled:
+            raise HTTPException(status_code=403, detail="Voice is disabled in this AERON build.")
+        if svc.bridge.connected:
+            try:
+                await svc.bridge.call("voice_set", {"language": svc.settings.get("language"), "enabled": False, "mode": "live"}, timeout=30)
+            except (AgentUnavailable, AgentError):
+                pass
+        svc.settings.update_profile({"voice_enabled": False})
+        return {"enabled": False}
 
     @r.post("/voice/enroll")
     async def voice_enroll() -> dict[str, Any]:
-        """Record the user reading aloud for 15 s and make their voiceprint: then only their voice wakes JARVIS."""
-        if svc.live and svc.live.active:
-            await svc.live.stop()
-        try:
-            return await svc.bridge.call("voice_enroll", {"seconds": 15}, timeout=45)
-        except (AgentUnavailable, AgentError) as e:
-            raise HTTPException(status_code=400, detail=str(e)) from e
+        raise HTTPException(status_code=403, detail="Voice enrollment is disabled in this AERON build.")
 
     @r.delete("/voice/enroll")
     async def voice_forget() -> dict[str, Any]:
@@ -1495,10 +1474,7 @@ def build_router(svc: Services, require_auth: Callable[..., None]) -> APIRouter:
 
     @r.post("/voice/speak")
     async def voice_speak(body: SpeakIn) -> dict[str, Any]:
-        try:
-            return await svc.bridge.call("speak", {"text": body.text, "queue": body.queue}, timeout=120)
-        except (AgentUnavailable, AgentError) as e:
-            raise HTTPException(status_code=503, detail=str(e)) from e
+        raise HTTPException(status_code=403, detail="Speech output is disabled in this AERON build.")
 
     @r.post("/voice/stop")
     async def voice_stop() -> dict[str, Any]:

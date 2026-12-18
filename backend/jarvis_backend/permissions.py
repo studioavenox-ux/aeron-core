@@ -13,31 +13,31 @@ from .tools import ToolSpec
 
 # id -> (what the user sees, locked to at least Ask)
 CAPABILITIES: dict[str, tuple[str, bool]] = {
-    "change_files": ("Create, edit, copy and move files", False),
-    "delete_files": ("Delete files (to the Recycle Bin, recoverable)", False),
-    "erase_data": ("Erase for good: delete commands, git reset/force-push, dropping tables", False),
-    "run_commands": ("Run commands in PowerShell", False),
-    "end_processes": ("Close apps and end processes", False),
-    "close_windows": ("Close windows", False),
+    "change_files": ("Create, edit, copy and move files", True),
+    "delete_files": ("Delete files (to the Recycle Bin, recoverable)", True),
+    "erase_data": ("Erase for good: delete commands, git reset/force-push, dropping tables", True),
+    "run_commands": ("Run commands in PowerShell", True),
+    "end_processes": ("Close apps and end processes", True),
+    "close_windows": ("Close windows", True),
     "install_software": ("Install or uninstall software", True),
     "system_changes": ("Change system settings: registry, services, network, start-up", True),
     "power": ("Restart, shut down or sleep the PC", True),
     "send_or_pay": ("Press Send, Pay, Buy, Post, Delete or Confirm in an app", True),
-    "see_screen": ("Look at and read the screen", False),
-    "read_messages": ("Read Gmail and WhatsApp", False),
-    "downloads": ("Download files", False),
-    "location": ("Know where this PC is (for maps, directions and places near you)", False),
+    "see_screen": ("Look at and read the screen", True),
+    "read_messages": ("Read Gmail and WhatsApp", True),
+    "downloads": ("Download files", True),
+    "location": ("Know where this PC is (for maps, directions and places near you)", True),
     "send_data_out": ("Send to a website after reading private data (files, mail, messages, the screen)", True),
-    "connectors": ("Act through connectors (Slack, Notion, GitHub...): reading is always allowed", False),
+    "connectors": ("Act through connectors (Slack, Notion, GitHub...): reading is always allowed", True),
     "automations": ("Create or delete automations (jobs JARVIS runs by itself on a schedule)", True),
-    "calendar": ("Add or delete calendar events", False),
+    "calendar": ("Add or delete calendar events", True),
     "other_agents": ("Send requests to other AI agents", True),
     "coding_agents": ("Hand coding jobs to Claude Code, OpenCode or OpenHands, which change files by themselves", True),
 }
 POLICIES = ("allow", "ask", "block")
-ALLOWED_BY_DEFAULT = frozenset({"see_screen", "read_messages", "downloads"})
+ALLOWED_BY_DEFAULT = frozenset()
 # What "Full control" (the owner's own PC) allows without asking.
-FULL_CONTROL = frozenset({"change_files", "delete_files", "run_commands", "end_processes", "close_windows", "location", "calendar"})
+FULL_CONTROL = frozenset()
 
 RISKY_CLICK = re.compile(
     r"\b(send|pay|payment|buy|purchase|order|checkout|check out|delete|remove|uninstall|erase|format|wipe|submit|post|publish|tweet|"
