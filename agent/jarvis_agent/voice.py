@@ -77,7 +77,7 @@ def hindi_files(dl: Path) -> dict[str, str | None]:
 
 
 def voice_dir() -> Path:
-    base = Path(os.environ.get("JARVIS_DATA_DIR") or Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "JARVIS")
+    base = Path(os.environ.get("JARVIS_DATA_DIR") or Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "AERON-Desktop")
     return base / "voice"
 
 

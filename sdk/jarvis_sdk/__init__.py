@@ -26,7 +26,7 @@ class JarvisError(Exception):
 
 
 def _runtime() -> dict[str, Any]:
-    base = Path(os.environ.get("JARVIS_DATA_DIR") or Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "JARVIS")
+    base = Path(os.environ.get("JARVIS_DATA_DIR") or Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "AERON-Desktop")
     try:
         return json.loads((base / "runtime.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:

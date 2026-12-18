@@ -440,7 +440,7 @@ def download_file(args: dict[str, Any]) -> dict[str, Any]:
         size = int(resp.headers.get("Content-Length") or 0)
         if size > MAX_DOWNLOAD:
             raise ActionError(f"'{name}' is {size / 1024**3:.1f} GB; JARVIS downloads files up to 1 GB.")
-        folder = Path.home() / "Downloads" / "JARVIS"
+        folder = Path.home() / "Downloads" / "AERON-Desktop"
         folder.mkdir(parents=True, exist_ok=True)
         target = folder / name
         stem, suffix, i = target.stem, target.suffix, 1
@@ -605,7 +605,7 @@ def brightness(args: dict[str, Any]) -> dict[str, Any]:
 # ======================= screen, clipboard, keyboard =======================
 
 def screenshots_dir() -> Path:
-    d = Path.home() / "Pictures" / "JARVIS"
+    d = Path.home() / "Pictures" / "AERON-Desktop"
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -774,7 +774,7 @@ _SYSTEM_ROOTS = [os.environ.get("SystemRoot", r"C:\Windows"), os.environ.get("Pr
 
 
 def _jarvis_dir() -> Path:
-    return Path(os.environ.get("JARVIS_DATA_DIR") or Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "JARVIS").resolve()
+    return Path(os.environ.get("JARVIS_DATA_DIR") or Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "AERON-Desktop").resolve()
 
 
 # JARVIS's own saved keys (settings.dat, encrypted for this Windows user) and the token that unlocks its backend
@@ -1022,7 +1022,7 @@ MAX_OUTPUT = 12000
 
 
 def _backups() -> Path:
-    d = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "JARVIS" / "backups"
+    d = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "AERON-Desktop" / "backups"
     d.mkdir(parents=True, exist_ok=True)
     return d
 

@@ -136,8 +136,7 @@ def create_app(port: int, token: str | None = None) -> FastAPI:
         sync = asyncio.create_task(services.backup.run())
         agents = asyncio.create_task(services.agents.run())
         initiative = asyncio.create_task(services.initiative.run()) if services.initiative else None
-        if services.settings.provider == "gateway" and gateway.installed():  # the chosen AI needs it: warm it up now
-            gateway.start_soon((services.settings.provider_cfg("gateway").get("base_url") or PRESETS["gateway"]["base_url"]).strip())
+
         try:
             yield
         finally:

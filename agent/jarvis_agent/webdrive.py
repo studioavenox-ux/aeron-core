@@ -45,7 +45,7 @@ class WebError(Exception):
 
 
 def _profile() -> Path:
-    base = Path(os.environ.get("JARVIS_DATA_DIR") or Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "JARVIS")
+    base = Path(os.environ.get("JARVIS_DATA_DIR") or Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "AERON-Desktop")
     p = base / "browser-profile"
     p.mkdir(parents=True, exist_ok=True)
     return p
