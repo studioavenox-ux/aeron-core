@@ -1,10 +1,7 @@
-"""Provider-agnostic access to the user's chosen AI: chat streaming, structured JSON, embeddings.
+"""AERON's single-route model client: remote OmniRoute chat, structured JSON and embeddings.
 
-Switching is automatic. Busy or rate-limited models (429 / 5xx) are put on a cooldown and the next
-candidate is tried immediately; a model whose daily quota is used up is skipped until the quota resets
-(remembered across restarts); a model the provider no longer offers is skipped. When every model of the
-chosen provider is out, the local gateway (if installed) answers instead. The user is told which model
-answered.
+AERON uses only the model explicitly selected from the existing OmniRoute endpoint. It never
+switches models, chooses another provider, or launches a backup gateway automatically.
 """
 from __future__ import annotations
 
@@ -254,36 +251,8 @@ class LLM:
                 log.exception("could not record a quota rejection")
 
     async def backup(self) -> tuple[Provider, str] | None:
-        """The local gateway as a backup when every model of the chosen provider is out: started if it isn't running.
-        None when the chosen provider is the gateway itself, or it isn't installed or doesn't answer."""
-        if self.provider_id == "gateway":
-            return None
-        cfg = self.settings.provider_cfg("gateway")
-        base = (cfg.get("base_url") or PRESETS["gateway"]["base_url"]).strip()
-        if time.monotonic() < self._backup_retry_at:
-            return None
-        if not await gateway.reachable(base):
-            # Not running: start it in the background (a cold start takes minutes) and use it from a later reply on.
-            if gateway.installed():
-                gateway.start_soon(base)
-            self._backup_retry_at = time.monotonic() + 60.0
-            return None
-        sig = (base, self.settings.api_key("gateway"))
-        if self._backup is None or self._backup[0] != sig:
-            p = make_provider("gateway", sig[1], base)
-            try:
-                models = await _timed(p.list_models(), 10.0)
-            except ProviderError:
-                self._backup_retry_at = time.monotonic() + 300.0
-                await p.aclose()
-                return None
-            model = cfg.get("chat_model") or provider_class("gateway").pick_chat(models)
-            if not model:
-                await p.aclose()
-                return None
-            p.on_usage = self._tokens
-            self._backup = (sig, p, model)
-        return self._backup[1], self._backup[2]
+        """AERON deliberately has no automatic provider or model fallback."""
+        return None
 
     def _switched(self, on_notice: Callable[[str], None] | None, preferred: str, model: str) -> None:
         """Say once in a while (not on every reply) that another model answered, and why."""
@@ -336,7 +305,7 @@ class LLM:
         """Today's per-model counts for the models JARVIS would use, plus any it used today."""
         names: list[str] = []
         try:
-            names = [self.chat_model] + self.provider().fallbacks(await self._models(), self.chat_model)
+            names = [self.chat_model]
         except LLMError:
             pass
         if self.embed_model:
