@@ -501,7 +501,7 @@ export default function SettingsView({ conn, onChanged }: { conn: Connection | n
           </section>
           </>
         )}
-        {tab === "permissions" && <PermissionsCard conn={conn} fullControl={!!s.full_control} onChanged={() => { onChanged(); load(); }} />}
+        {tab === "permissions" && <PermissionsCard conn={conn} onChanged={() => { onChanged(); load(); }} />}
         {tab === "system" && <SystemCard conn={conn} />}
       </div>
     </div>

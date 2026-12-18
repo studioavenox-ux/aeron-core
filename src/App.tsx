@@ -451,7 +451,7 @@ export default function App() {
       <header className="topbar">
         <button className="status-chip" onClick={() => setDrawer(drawer === "system" ? null : "system")} title="System details">
           <span className="dot" />
-          <span className="brand">J.A.R.V.I.S</span>
+          <span className="brand">A.E.R.O.N</span>
           <span className="state">{LABEL[overall]}</span>
         </button>
         <div className="topbar-right">
