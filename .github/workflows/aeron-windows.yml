@@ -1,0 +1,70 @@
+name: AERON Windows CI
+
+on:
+  push:
+    branches:
+      - main
+      - "arena/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aeron-windows-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: TypeScript, Rust and AERON policy tests (Windows x64)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Install desktop dependencies
+        run: npm ci
+
+      - name: TypeScript check and web build
+        run: npm run build
+
+      - name: Check native Tauri shell
+        run: cargo check --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc
+
+      - name: Install AERON backend dependencies (no local model runtimes)
+        run: python -m pip install -r requirements.txt
+
+      - name: Run AERON remote-only and approval-policy tests
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH = "$(Resolve-Path .\backend);$(Resolve-Path .\common)"
+          python -m unittest discover -s backend/tests -p "test_aeron_policy.py" -v
+
+      - name: Run upstream backup and sync regression tests
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH = "$(Resolve-Path .\\backend);$(Resolve-Path .\\common)"
+          python -m unittest discover -s backend/tests -p "test_features.py" -v
+
+      - name: Check whitespace errors
+        run: git diff --check

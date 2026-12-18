@@ -300,3 +300,14 @@ aeron.config.*.tmp
 *.pth
 *.tflite
 
+# JARVIS-derived AERON experimental desktop shell
+node_modules/
+dist/
+.venv/
+__pycache__/
+*.pyc
+src-tauri/target/
+src-tauri/gen/
+*.log
+.env
+*.dat

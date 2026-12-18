@@ -49,3 +49,13 @@ Licences were confirmed from GitHub repository metadata unless marked otherwise.
 ## 4. Maintenance
 
 This file is updated in the same pull request that adds, removes, or changes a third-party dependency or ported component.
+
+## 3. JARVIS desktop shell (experimental migration)
+
+- **Project:** JARVIS desktop assistant
+- **Repository:** https://github.com/Spidey007-Arch/jarvis
+- **Imported revision:** `c913d098c5418964370ae3ae5d48be015f24f4c2`
+- **Licence:** MIT
+- **Copyright:** Copyright (c) 2026 Spidey007-Arch
+- **Current use:** An experimental, parallel Tauri 2 / React / Python desktop shell and agent/backend adaptation for AERON review. The imported upstream source remains distinguishable from the original AERON WPF/.NET 10 solution. The upstream licence text is preserved at `third_party/JARVIS/LICENSE`; upstream documentation is preserved under `upstream-docs/jarvis/`.
+- **Scope:** This notice applies to the JARVIS-derived files only. It does not replace, relicense, or supersede the repository-root proprietary AERON notice in `LICENSE`.

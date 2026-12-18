@@ -83,3 +83,12 @@ Runtime application files are stored exclusively under `%LOCALAPPDATA%\Aeron` (`
 - **Project Owner Authority:** Ultimate Owner control over consequential actions, external disclosures, external communications, and external account modifications, backed by unconditional secret redaction.
 
 For interactive Windows 11 25H2+ verification and empirical resource measurement on `APEX`, follow [`docs/milestones/M1-APEX-VERIFICATION.md`](docs/milestones/M1-APEX-VERIFICATION.md).
+
+
+---
+
+## Experimental JARVIS-derived desktop migration
+
+A separate experimental Tauri 2 / React / Python desktop shell has been added for evaluation from the MIT-licensed JARVIS project. **It does not replace the canonical AERON WPF/.NET 10 application in `Aeron.sln`**, and its architecture has not been Owner-accepted.
+
+See [`AERON-MIGRATION.md`](AERON-MIGRATION.md) for the exact source revision, source-run instructions, remote-only OmniRoute constraints, disabled features, and known release-packaging limitations. Upstream JARVIS documentation is isolated under `upstream-docs/jarvis/`; its MIT licence is separately recorded under `third_party/JARVIS/LICENSE`. The root `LICENSE` and original AERON project files remain unchanged.
