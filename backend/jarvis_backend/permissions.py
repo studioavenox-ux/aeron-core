@@ -33,6 +33,7 @@ CAPABILITIES: dict[str, tuple[str, bool]] = {
     "calendar": ("Add or delete calendar events", True),
     "other_agents": ("Send requests to other AI agents", True),
     "coding_agents": ("Hand coding jobs to Claude Code, OpenCode or OpenHands, which change files by themselves", True),
+    "other_actions": ("Unclassified or newly added actions", True),
 }
 POLICIES = ("allow", "ask", "block")
 ALLOWED_BY_DEFAULT = frozenset()
@@ -80,8 +81,8 @@ def _near_me(name: str, args: dict[str, Any]) -> bool:
 def capability(spec: ToolSpec, args: dict[str, Any]) -> str | None:
     """The kind of action a tool call is, or None when it needs no permission."""
     name = spec.name
-    if spec.risk in ("connector", "connector_read"):  # a connector tool: reading needs no permission, changing does
-        return None if spec.risk == "connector_read" else "connectors"
+    if spec.risk in ("connector", "connector_read"):
+        return "connectors" if spec.risk == "connector" else "other_actions"
     if name == "screen_click" and RISKY_CLICK.search(str(args.get("target", ""))) or \
             name == "click_text" and RISKY_CLICK.search(str(args.get("text", ""))):
         return "send_or_pay"
@@ -94,7 +95,7 @@ def capability(spec: ToolSpec, args: dict[str, Any]) -> str | None:
     if name == "my_location" or name in ("maps_search", "maps_directions") and _near_me(name, args):
         return "location"
     if name == "organize_folder":
-        return None if args.get("dry_run", True) is not False else "change_files"  # a dry run only reports a plan
+        return "change_files" if args.get("dry_run", True) is False else "other_actions"
     if name in _CHANGE_FILES:
         return "change_files"
     if name == "delete_path":
@@ -102,11 +103,11 @@ def capability(spec: ToolSpec, args: dict[str, Any]) -> str | None:
     if name in ("kill_process", "close_app"):
         return "end_processes"
     if name == "window_control":
-        return "close_windows" if str(args.get("action", "")).lower() == "close" else None
+        return "close_windows" if str(args.get("action", "")).lower() == "close" else "other_actions"
     if name in ("create_automation", "delete_automation", "create_agent", "delete_agent", "create_workflow"):  # runs later, unattended: always asks first
         return "automations"
-    if name == "calendar_add":  # google / outlook_web only open a filled-in page; the user saves it there
-        return None if str(args.get("calendar") or "").lower() in ("google", "outlook_web") else "calendar"
+    if name == "calendar_add":
+        return "calendar"
     if name == "calendar_delete":
         return "calendar"
     if name == "ask_agent":
@@ -116,13 +117,14 @@ def capability(spec: ToolSpec, args: dict[str, Any]) -> str | None:
     if name in ("power", "sleep_pc"):
         return "power"
     if name == "autostart":
-        return None if str(args.get("action", "status")).lower() == "status" else "system_changes"
+        return "system_changes" if str(args.get("action", "status")).lower() != "status" else "other_actions"
     if name == "run_command":
         cmd = str(args.get("command", ""))
         return next((cap for cap, rx in _COMMANDS if rx.search(cmd)), "run_commands")
     if spec.risk in ("confirm", "danger"):
         return "system_changes"  # a risky tool not mapped above: treat it as seriously as possible
-    return None
+    # Fail closed: an unknown or newly added tool is never implicitly trusted.
+    return "other_actions"
 
 
 def policy(cap: str, saved: dict[str, str] | None, full_control: bool) -> str:

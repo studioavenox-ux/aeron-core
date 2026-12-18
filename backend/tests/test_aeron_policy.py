@@ -5,10 +5,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from jarvis_backend.permissions import ALLOWED_BY_DEFAULT, CAPABILITIES, FULL_CONTROL, POLICIES, policy
+from jarvis_backend.permissions import ALLOWED_BY_DEFAULT, CAPABILITIES, FULL_CONTROL, POLICIES, decide, policy
 from jarvis_backend.providers import GATEWAY_BASE_URL, PRESETS, make_provider
 from jarvis_backend.providers.base import ProviderError
 from jarvis_backend.settings import DEFAULTS, SettingsStore
+from jarvis_backend.tools import TOOLS, ToolSpec
 
 
 class AERONPolicyTests(unittest.TestCase):
@@ -50,6 +51,23 @@ class AERONPolicyTests(unittest.TestCase):
                 self.assertTrue(locked)
                 self.assertEqual(policy(capability, None, False), "ask")
                 self.assertEqual(policy(capability, {capability: "allow"}, True), "ask")
+
+    def test_every_builtin_tool_fails_closed_by_default(self) -> None:
+        self.assertGreaterEqual(len(TOOLS), 90)
+        for spec in TOOLS:
+            with self.subTest(tool=spec.name):
+                decision, capability = decide(spec, {}, saved=None, full_control=False)
+                self.assertIsNotNone(capability)
+                self.assertEqual(decision, "ask")
+
+    def test_unknown_and_read_only_connector_tools_fail_closed(self) -> None:
+        specs = [
+            ToolSpec("future_unknown_tool", "new tool", {"type": "object"}),
+            ToolSpec("connector_read_tool", "connector read", {"type": "object"}, risk="connector_read"),
+        ]
+        for spec in specs:
+            with self.subTest(tool=spec.name):
+                self.assertEqual(decide(spec, {})[0], "ask")
 
     def test_settings_store_cannot_enable_privileged_defaults(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
