@@ -160,7 +160,7 @@ class CalendarStore(unittest.TestCase):
     def test_permissions(self) -> None:
         spec = BY_NAME["calendar_add"]
         self.assertEqual(permissions.capability(spec, {"calendar": "jarvis"}), "calendar")
-        self.assertIsNone(permissions.capability(spec, {"calendar": "google"}))  # only opens a page the user saves
+        self.assertEqual(permissions.capability(spec, {"calendar": "google"}), "calendar")  # AERON confirms all calendar actions
         self.assertEqual(permissions.decide(spec, {"calendar": "google"}, read_private=True)[1], "send_data_out")
         self.assertIsNone(permissions.capability(BY_NAME["calendar_events"], {}))
 
@@ -311,7 +311,7 @@ class Backups(unittest.TestCase):
         self.addCleanup(b.close)
         self.addCleanup(a.close)
         a.settings.update_profile({"instructions": "Keep it short.", "language": "hi"})
-        a.settings.set_api_key("gemini", "AIza-real-looking-key-123456")
+        a.settings.set_service_key("test_service", "test-service-token-123456")
         a.memory.import_items([{"type": "preference", "subject": "music", "content": "Likes lo-fi while working"}])
         a.skills.save_mine("Morning setup", "start my day", "1. Open Outlook")
         a.automations.save("Disk watch", "Check the drives", "interval", every_min=60)
@@ -324,14 +324,18 @@ class Backups(unittest.TestCase):
         self.assertEqual((got["memories"], got["skills"], got["automations"], got["calendar"], got["secrets"]), (1, 1, 1, 1, 0))
         self.assertEqual(b.settings.get("instructions"), "Keep it short.")
         self.assertEqual(b.settings.get("language"), "hi")
-        self.assertEqual(b.settings.api_key("gemini"), "")
+        self.assertEqual(b.settings.service_key("test_service"), "")
         a.backup.write(path, "passphrase-1", include_secrets=True)
         self.assertEqual(b.backup.read(path, "passphrase-1")["secrets"], 1)
-        self.assertEqual(b.settings.api_key("gemini"), "AIza-real-looking-key-123456")
+        self.assertEqual(b.settings.service_key("test_service"), "test-service-token-123456")
+        legacy = a.backup.snapshot(True)
+        legacy["secrets"]["api_key:gemini"] = "legacy-provider-key"
+        b.backup.restore(legacy)
+        self.assertEqual(b.settings.api_key("gemini"), "")
         self.assertEqual(b.backup.read(path, "passphrase-1")["memories"], 0)  # bringing it in twice adds nothing
 
     def test_sync_through_a_folder(self) -> None:
-        folder = self.root / "OneDrive" / "JARVIS"
+        folder = self.root / "OneDrive" / "AERON"
         folder.mkdir(parents=True)  # Settings creates it when sync is turned on
         a, b = Fixture(self.root, "a"), Fixture(self.root, "b")
         self.addCleanup(b.close)

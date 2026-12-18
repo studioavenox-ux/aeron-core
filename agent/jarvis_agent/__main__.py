@@ -213,13 +213,13 @@ async def _watch_parent(parent_pid: int, log: logging.Logger) -> None:
 
 async def amain() -> int:
     log = logs.setup("agent")
-    port = os.environ.get("JARVIS_PORT")
+    port = os.environ.get("AERON_PORT")
     # Taken out of the environment, so the commands and apps the agent starts never inherit the backend's token.
-    token = os.environ.pop("JARVIS_TOKEN", None)
+    token = os.environ.pop("AERON_TOKEN", None)
     if not port or not token:
-        log.error("JARVIS_PORT and JARVIS_TOKEN must be set by the launcher")
+        log.error("AERON_PORT and AERON_TOKEN must be set by the launcher")
         return 2
-    parent = int(os.environ.get("JARVIS_PARENT_PID", "0") or 0)
+    parent = int(os.environ.get("AERON_PARENT_PID", "0") or 0)
     if parent:
         asyncio.create_task(_watch_parent(parent, log))
 

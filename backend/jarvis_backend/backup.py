@@ -155,7 +155,7 @@ class Backup:
                 "plugins": self.plugins.manifests(),
                 "secrets": {}}
         if include_secrets:
-            snap["secrets"] = {k: v for k, v in self.settings.all_secrets().items() if not k.endswith(PASS_KEY)}
+            snap["secrets"] = {k: v for k, v in self.settings.all_secrets().items() if not k.endswith(PASS_KEY) and not k.startswith("api_key:")}
         return snap
 
     def restore(self, snap: dict[str, Any], settings_too: bool = False) -> dict[str, int]:
@@ -210,7 +210,9 @@ class Backup:
                 log.info("plugin not restored: %s", e)
 
         if snap.get("secrets"):
-            counts["secrets"] = self.settings.merge_secrets(snap["secrets"])
+            # Legacy JARVIS backups may contain direct AI-provider keys; AERON never imports them.
+            safe_secrets = {k: v for k, v in snap["secrets"].items() if isinstance(k, str) and not k.startswith("api_key:")}
+            counts["secrets"] = self.settings.merge_secrets(safe_secrets)
         if settings_too or float(snap.get("profile_at") or 0) > float(mine["profile_at"]):
             profile = {k: v for k, v in (snap.get("profile") or {}).items() if k in PROFILE}
             linked = [{"name": n} for n in snap.get("calendars") or [] if self.settings.service_key(f"calendar:{n}")]

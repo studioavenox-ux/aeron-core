@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 def data_dir() -> Path:
-    env = os.environ.get("JARVIS_DATA_DIR")
+    env = os.environ.get("AERON_DATA_DIR")
     if env:
         base = Path(env)
     else:

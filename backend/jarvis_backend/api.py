@@ -478,6 +478,8 @@ def build_router(svc: Services, require_auth: Callable[..., None]) -> APIRouter:
         if pid not in PRESETS:
             raise HTTPException(status_code=400, detail=f"Unknown provider '{pid}'.")
         key = changes.pop("api_key", None)
+        if key is not None and key.strip():
+            raise HTTPException(status_code=400, detail="AERON does not accept direct AI-provider API keys. Configure the existing OmniRoute route separately.")
         base_url = changes.pop("base_url", None)
         models: list[dict[str, Any]] | None = None
 

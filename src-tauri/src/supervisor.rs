@@ -409,9 +409,9 @@ impl Supervisor {
         let mut cmd = Command::new(&launch.program);
         cmd.args(&launch.args)
             .current_dir(&launch.cwd)
-            .env("JARVIS_PORT", port.to_string())
-            .env("JARVIS_DATA_DIR", &self.data_dir)
-            .env("JARVIS_PARENT_PID", std::process::id().to_string())
+            .env("AERON_PORT", port.to_string())
+            .env("AERON_DATA_DIR", &self.data_dir)
+            .env("AERON_PARENT_PID", std::process::id().to_string())
             .env("PYTHONUNBUFFERED", "1")
             .env("PYTHONUTF8", "1");
         if let Some(p) = &launch.python_path {
@@ -489,10 +489,10 @@ impl Supervisor {
         let mut cmd = Command::new(&launch.program);
         cmd.args(&launch.args)
             .current_dir(&launch.cwd)
-            .env("JARVIS_PORT", info.port.to_string())
-            .env("JARVIS_TOKEN", &info.token)
-            .env("JARVIS_DATA_DIR", &self.data_dir)
-            .env("JARVIS_PARENT_PID", std::process::id().to_string())
+            .env("AERON_PORT", info.port.to_string())
+            .env("AERON_TOKEN", &info.token)
+            .env("AERON_DATA_DIR", &self.data_dir)
+            .env("AERON_PARENT_PID", std::process::id().to_string())
             .env("PYTHONUNBUFFERED", "1")
             .env("PYTHONUTF8", "1");
         if let Some(p) = &launch.python_path {

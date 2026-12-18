@@ -69,7 +69,7 @@ def create_app(port: int, token: str | None = None) -> FastAPI:
     bridge = AgentBridge()
     started = time.monotonic()
     ui_seen: dict[str, float] = {"at": 0.0}  # when the window last checked in (POST /ui/alive)
-    parent_pid = int(os.environ.get("JARVIS_PARENT_PID", "0") or 0)
+    parent_pid = int(os.environ.get("AERON_PARENT_PID", "0") or 0)
 
     async def watch_parent(app: FastAPI) -> None:
         """Exit when the shell that launched us is gone, so nothing is left running."""

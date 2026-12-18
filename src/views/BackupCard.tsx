@@ -70,7 +70,7 @@ export default function BackupCard({ conn }: { conn: Connection | null }) {
         </div>
         <label className="switch">
           <input type="checkbox" checked={withKeys} onChange={(e) => setWithKeys(e.target.checked)} />
-          <span>{t("Include API keys and tokens")} (AI keys, connector tokens, linked calendar addresses)</span>
+          <span>{t("Include service keys and tokens")} (AI keys, connector tokens, linked calendar addresses)</span>
         </label>
         <div className="field-row">
           <button disabled={busy || (!pass && !view.has_passphrase)}
@@ -141,7 +141,7 @@ export default function BackupCard({ conn }: { conn: Connection | null }) {
         </div>
         <label className="switch">
           <input type="checkbox" checked={sync.include_secrets} onChange={(e) => setSync({ ...sync, include_secrets: e.target.checked })} />
-          <span>{t("Include API keys and tokens")}</span>
+          <span>{t("Include service keys and tokens")}</span>
         </label>
         <div className="field-row">
           <button disabled={busy || !sync.folder.trim() || (!sync.passphrase && !view.has_passphrase)}

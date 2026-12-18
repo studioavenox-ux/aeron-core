@@ -89,6 +89,18 @@ class SettingsStore:
             log.error(self.load_error)
         if data.get("provider") not in PRESETS:
             data["provider"] = "gateway"
+        # Clamp inherited privilege/voice settings on every launch, including old saved profiles.
+        data["full_control"] = False
+        data["voice_enabled"] = False
+        data["startup_briefing"] = False
+        stored_secrets = data.get("secrets")
+        if not isinstance(stored_secrets, dict):
+            stored_secrets = {}
+        # AERON never stores direct AI-provider keys; service credentials remain separate.
+        data["secrets"] = {
+            k: v for k, v in stored_secrets.items()
+            if isinstance(k, str) and not k.startswith("api_key:")
+        }
         return data
 
     def _save(self) -> None:
@@ -153,12 +165,10 @@ class SettingsStore:
             return self._data["secrets"].get(f"api_key:{provider_id or self._data['provider']}", "")
 
     def set_api_key(self, provider_id: str, value: str) -> None:
+        if value:
+            raise ValueError("AERON does not store direct AI-provider API keys. Configure the existing OmniRoute route separately.")
         with self._lock:
-            name = f"api_key:{provider_id}"
-            if value:
-                self._data["secrets"][name] = value
-            else:
-                self._data["secrets"].pop(name, None)
+            self._data["secrets"].pop(f"api_key:{provider_id}", None)
             self._save()
 
     # Keys for public APIs (weather, news, ...), kept apart from AI provider keys and never shown to the model.
@@ -204,7 +214,11 @@ class SettingsStore:
     def merge_secrets(self, items: dict[str, str]) -> int:
         """Bring in keys and tokens from an encrypted backup; returns how many were new or changed."""
         with self._lock:
-            changed = {k: str(v) for k, v in items.items() if isinstance(k, str) and ":" in k and v and self._data["secrets"].get(k) != v}
+            changed = {
+                k: str(v) for k, v in items.items()
+                if isinstance(k, str) and ":" in k and not k.startswith("api_key:") and v
+                and self._data["secrets"].get(k) != v
+            }
             self._data["secrets"].update(changed)
             if changed:
                 self._save()

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from jarvis_backend.permissions import ALLOWED_BY_DEFAULT, CAPABILITIES, FULL_CONTROL, POLICIES, decide, policy
 from jarvis_backend.providers import GATEWAY_BASE_URL, PRESETS, make_provider
@@ -81,6 +83,38 @@ class AERONPolicyTests(unittest.TestCase):
             self.assertFalse(store.get("full_control"))
             self.assertFalse(store.get("voice_enabled"))
             self.assertFalse(store.get("startup_briefing"))
+
+    def test_direct_ai_provider_keys_cannot_be_stored(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            store = SettingsStore(Path(directory) / "settings.dat")
+            store._save = lambda: None
+            with self.assertRaises(ValueError):
+                store.set_api_key("gateway", "must-not-be-saved")
+            self.assertEqual(store.api_key("gateway"), "")
+
+    def test_loaded_legacy_profile_is_clamped_and_provider_keys_are_discarded(self) -> None:
+        legacy = {
+            "version": 2,
+            "provider": "gateway",
+            "voice_enabled": True,
+            "startup_briefing": True,
+            "full_control": True,
+            "secrets": {
+                "api_key:gateway": "legacy-ai-key",
+                "service_key:weather": "keep-service-key",
+            },
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "settings.dat"
+            path.write_bytes(b"encrypted-test-fixture")
+            with patch("jarvis_common.dpapi.unprotect", return_value=json.dumps(legacy).encode("utf-8")):
+                store = SettingsStore(path)
+            self.assertFalse(store.get("voice_enabled"))
+            self.assertFalse(store.get("startup_briefing"))
+            self.assertFalse(store.get("full_control"))
+            self.assertEqual(store.api_key("gateway"), "")
+            self.assertEqual(store.service_key("weather"), "keep-service-key")
+            self.assertNotIn("api_key:gateway", store.all_secrets())
 
     def test_gateway_endpoint_cannot_be_overridden_in_settings(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
