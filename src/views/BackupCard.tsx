@@ -70,7 +70,7 @@ export default function BackupCard({ conn }: { conn: Connection | null }) {
         </div>
         <label className="switch">
           <input type="checkbox" checked={withKeys} onChange={(e) => setWithKeys(e.target.checked)} />
-          <span>{t("Include service keys and tokens")} (AI keys, connector tokens, linked calendar addresses)</span>
+          <span>{t("Include service keys and tokens")} (weather/news service credentials, connector tokens and linked calendar addresses)</span>
         </label>
         <div className="field-row">
           <button disabled={busy || (!pass && !view.has_passphrase)}

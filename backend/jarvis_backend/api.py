@@ -481,6 +481,8 @@ def build_router(svc: Services, require_auth: Callable[..., None]) -> APIRouter:
         if key is not None and key.strip():
             raise HTTPException(status_code=400, detail="AERON does not accept direct AI-provider API keys. Configure the existing OmniRoute route separately.")
         base_url = changes.pop("base_url", None)
+        if base_url is not None and base_url.strip().rstrip("/") != PRESETS["gateway"]["base_url"].rstrip("/"):
+            raise HTTPException(status_code=400, detail="AERON is locked to the existing OmniRoute endpoint.")
         models: list[dict[str, Any]] | None = None
 
         if key is not None and not key.strip():

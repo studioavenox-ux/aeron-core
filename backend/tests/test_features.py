@@ -162,7 +162,7 @@ class CalendarStore(unittest.TestCase):
         self.assertEqual(permissions.capability(spec, {"calendar": "jarvis"}), "calendar")
         self.assertEqual(permissions.capability(spec, {"calendar": "google"}), "calendar")  # AERON confirms all calendar actions
         self.assertEqual(permissions.decide(spec, {"calendar": "google"}, read_private=True)[1], "send_data_out")
-        self.assertIsNone(permissions.capability(BY_NAME["calendar_events"], {}))
+        self.assertEqual(permissions.capability(BY_NAME["calendar_events"], {}), "other_actions")
 
 
 class Beats(unittest.TestCase):

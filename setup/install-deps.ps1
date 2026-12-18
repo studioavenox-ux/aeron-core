@@ -1,4 +1,4 @@
-# JARVIS dependency installer: makes the app's Python environment (.venv) and installs everything in
+# AERON dependency installer: makes the app's Python environment (.venv) and installs everything in
 # requirements.txt and the window's packages. Safe to re-run: what is installed is skipped, and a package that
 # fails (slow network) is retried. A summary of anything that still failed is printed at the end.
 $ErrorActionPreference = 'Continue'
@@ -50,7 +50,7 @@ if (-not $ok) { $failed += 'npm packages' }
 
 Step 'Summary'
 if ($failed.Count -eq 0) {
-    Write-Host 'All dependencies installed. Start JARVIS with:  npx tauri dev' -ForegroundColor Green
+    Write-Host 'All dependencies installed. Start AERON with:  npx tauri dev' -ForegroundColor Green
 } else {
     Write-Host 'These failed. Check your internet connection and run this script again:' -ForegroundColor Yellow
     $failed | ForEach-Object { Write-Host " - $_" }
