@@ -128,7 +128,7 @@ export default function Onboarding({ conn, onChanged }: { conn: Connection | nul
             <p className="dim small">Typed chat is available once the existing OmniRoute endpoint has a working remote model configured.</p>
             <div className="field-row">
               <button className="ghost" onClick={back}>BACK</button>
-              <button disabled={busy} onClick={() => run(() => putSettings(conn, { voice_enabled: false, startup_briefing: false, full_control: false }))}>NEXT</button>
+              <button disabled={busy} onClick={() => run(() => putSettings(conn, { startup_briefing: false, full_control: false }))}>NEXT</button>
             </div>
           </>
         )}
