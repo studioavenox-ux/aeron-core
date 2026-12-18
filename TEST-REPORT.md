@@ -1,3 +1,5 @@
+> **AERON migration note:** This report describes the upstream JARVIS project and its test environment on 14 November 2026. It is not AERON test evidence, does not verify the AERON migration, and predates AERON's remote-only and approval-first changes. Use the AERON Windows CI run and migration branch for current validation status.
+
 # JARVIS test report: 14 November 2026
 
 These 50 requests went to the real JARVIS on this PC through its own chat, each as a typed message, with Full control on.

@@ -624,7 +624,7 @@ fn launch_for(name: &str) -> Result<Launch, String> {
         // Release: packaged sidecars sit next to the app executable.
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let dir = exe.parent().ok_or("cannot resolve app directory")?.to_path_buf();
-        let program = dir.join(format!("jarvis-{name}")).join(format!("jarvis-{name}.exe"));
+        let program = dir.join(format!("aeron-{name}")).join(format!("jarvis-{name}.exe"));
         if !program.exists() {
             return Err(format!("Missing packaged component: {}", program.display()));
         }

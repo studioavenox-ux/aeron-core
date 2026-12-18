@@ -13,7 +13,7 @@ Thanks for wanting to help. Ideas, bug reports, test reports and code are all we
 
 ## Logs
 
-JARVIS writes logs to `%LOCALAPPDATA%\JARVIS\logs`: `backend.log`, `agent.log`, `error.log`, `automation.log` (every
+AERON writes logs to `%LOCALAPPDATA%\AERON-Desktop\logs`: `backend.log`, `agent.log`, `error.log`, `automation.log` (every
 tool call) and `crash.log` (window errors). Keys are never written there, but your messages, file names and paths can
 be, so read what you paste and remove anything private.
 
