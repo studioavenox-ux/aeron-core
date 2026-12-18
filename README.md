@@ -1,47 +1,94 @@
-# AERON
+# aeron-core
+AERON — An intelligent, multi-agent personal AI assistant for Windows, built with privacy, autonomy and adaptive intelligence.
 
-**AERON is a Windows desktop AI assistant built by adapting an existing open-source desktop agent.**
+> **Proprietary Notice:** Copyright (c) 2026 Avenox Studio. All Rights Reserved. See [`LICENSE`](LICENSE).
 
-This repository now uses the existing [Spidey007-Arch/JARVIS](https://github.com/Spidey007-Arch/jarvis) project as its application foundation. This is an adaptation of an existing implementation, not a from-scratch rewrite. The imported upstream revision is `c913d098c5418964370ae3ae5d48be015f24f4c2`; its MIT licence and original copyright notice remain in [LICENSE](LICENSE).
+---
 
-## Foundation
+## Project Status
 
-- Desktop shell: Tauri 2 / Rust
-- Interface: React / TypeScript
-- Agent backend: Python 3.12 / FastAPI
-- The source includes chat, memory, agent workflows, scheduling, browser and desktop integration, connectors and approval controls. Imported features are not yet certified as AERON-ready.
+- **Current Milestone:** Milestone 2 — Production Security Kernel (implemented and CI-verified; **not Owner-accepted** — 12 open entries in the M2 decision register). Season 2 Mission 02 (R0 repository stabilisation) is in progress on the integration branch `arena/r0-integration`.
+- **Technology Stack:** C# 14 · .NET 10 LTS · WPF (`win-x64` native Windows executable)
+- **Minimum Supported OS:** Windows 11 Version 25H2 (Build 26200, `x64`) or newer
+- **Reference Development Host (`APEX`):** Windows 11 (`x64`), Intel Core i5 (13th Gen), 16 GB RAM, Intel Integrated Graphics
 
-## AERON constraints
+Milestone 1 delivers the verified native Windows desktop foundation: modular solution architecture, application lifecycle management, single-instance coordination, native Win32 system tray integration, secure user-scoped configuration, unconditional secret-redacting logging, SQLite WAL persistence with checksum-verified migrations, initial governance records, automated tests, and Windows GitHub Actions CI. Milestone 2 adds the fail-closed production security kernel: identity authority, deterministic default-deny policy, HMAC-bound single-use approvals, a hash-chained durable audit ledger, and an AES-256-GCM/DPAPI vault whose storage is refused while the encryption policy is unapproved.
 
-- **Remote inference only.** AERON connects to the existing OmniRoute gateway at `http://127.0.0.1:20128/v1`. The local endpoint is a bridge; model inference must remain remote.
-- **No local model runtime or weights.** Local Ollama and other local inference providers are excluded. Do not download model weights or install local inference runtimes for AERON.
-- **No gateway management.** AERON only checks whether the existing OmniRoute endpoint responds. It must not install, start, stop, reconfigure, or modify OmniRoute or its data.
-- **No direct paid-provider integration.** Requests go through the single configured gateway. AERON does not collect direct provider keys or add paid-provider fallbacks. The selected upstream route's cost depends on OmniRoute configuration and must be checked before use; a model name alone does not prove that inference is free.
-- **Approval-first control.** Mapped desktop, file, system, connector and other consequential actions must default to Ask or Block. Full-control bypass is disabled. High-risk actions remain approval-gated.
-- **Voice is off by default.** Local ASR/TTS and speech-model downloads are excluded from this migration baseline. Voice requires separate verification of a remote no-cost path before enablement.
-- **Data isolation.** AERON stores its runtime data under `%LOCALAPPDATA%\AERON-Desktop`, separate from the upstream JARVIS folder. This migration does not import or overwrite existing JARVIS or OmniRoute user data.
+The last verified Windows CI run is `47143810190` at `ea7b46d`: **223 passed, 0 failed** across 5 suites (security 96, core 13, infrastructure 93, desktop 12, architecture 9). The owner-verified M1 runtime results for `AT-M1-APEX-01`…`05` are recorded in [`docs/milestones/M1-APEX-VERIFICATION.md`](docs/milestones/M1-APEX-VERIFICATION.md); `AT-M1-APEX-04` carries an Owner-accepted deviation (working set ≈ 280 MB against a ≤ 120 MB target).
 
-## Run AERON from source
+Foundation adoption: the Sir Thaddeus (Apache-2.0) audit, compatibility verdicts, and the selective-adoption decision are recorded in [`docs/foundation/`](docs/foundation/SIR-THADDEUS-ADOPTION-AUDIT.md), with attribution in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). **Upstream code has been imported:** the SQLite/FTS5 memory store under `src/Aeron.Infrastructure/Memory/` is adapted from Sir Thaddeus at commit `845b50c` under Apache-2.0, with a per-file attribution header on every ported file and the licence bundled at `src/Aeron.Infrastructure/Memory/LICENSE-SIR-THADDEUS-APACHE-2.0.txt`. The upstream embedding/LLM-client path, `AutoMemoryExtractor`, model downloads and the PDF/Office readers were deliberately excluded.
 
-This is currently a **source-run development build**, not a packaged installer. The inherited JARVIS documentation under `docs/` is reference material only; some pages describe upstream voice, provider, and local-model features that AERON has deliberately disabled.
+Contextual memory exists as an **isolated prototype that is disabled in production**: `MemoryStorageMode` has only `Disabled` (the default) and `EphemeralInMemory`, and there is no file-backed mode, because `D2-10` is unresolved and `D2-11` is open. Model gateway integration (OmniRoute), multi-agent execution, permission-controlled tool execution, voice interaction, realistic avatars, and the interactive virtual headquarters remain deferred to subsequent milestones per [`docs/architecture/BLUEPRINT.md`](docs/architecture/BLUEPRINT.md).
 
-Requirements: Windows 10/11, Python 3.12, Node.js, and Rust/Tauri tooling.
+---
 
-From the repository root:
+## Solution Structure
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\setup\install-deps.ps1
-npx tauri dev
+```text
+Aeron.sln
+├── src/
+│   ├── Aeron.Contracts/          # Zero-dependency contracts, results, config models, and interfaces (net10.0)
+│   ├── Aeron.Security/           # Secret redaction filter and fail-closed config policy validator (net10.0)
+│   ├── Aeron.Infrastructure/     # Isolated appdata paths, Windows ACLs, secure config store,
+│   │                             # redacting JSONL logger, SQLite WAL + migration runner (net10.0)
+│   ├── Aeron.Core/               # Lifecycle state machine, root cancellation, typed event bus,
+│   │                             # and verified foundation health service (net10.0)
+│   └── Aeron.Desktop/            # Native WPF executable, single-instance guard, Win32 system tray,
+│                                 # non-experimental dark theme, and MVVM foundation shell (net10.0-windows)
+├── tests/
+│   ├── Aeron.Security.Tests/         # Secret redaction and config invariant tests (net10.0)
+│   ├── Aeron.Infrastructure.Tests/   # Paths, ACLs, config persistence, logger rotation, SQLite tests (net10.0)
+│   ├── Aeron.Core.Tests/             # Lifecycle transitions, rollback, cancellation, event bus tests (net10.0)
+│   ├── Aeron.Desktop.Tests/          # Single-instance IPC/ACL, close-to-tray, and ViewModel tests (net10.0-windows)
+│   └── Aeron.Architecture.Tests/     # TFM, dependency boundary, warning-policy, and scope guard tests (net10.0)
+├── docs/
+│   ├── architecture/BLUEPRINT.md
+│   ├── governance/               # Constraints, Decision Ledger, U-1..U-7, separate U-8 & U-8R, ADRs
+│   └── milestones/               # M1 scope & separated CI vs. interactive APEX verification runbook
+└── scripts/
+    ├── verify-repo-hygiene.ps1   # Automated repository hygiene, secret, and policy check
+    └── measure-apex-m1.ps1       # Read-only Windows resource measurement helper for APEX verification
 ```
 
-The setup script installs only the dependencies in `requirements.txt` and the frontend packages. It does not install a local AI runtime or download model weights.
+---
 
-Before starting AERON, configure the existing OmniRoute instance yourself with a **remote** model route. AERON checks only `http://127.0.0.1:20128/v1`; it does not start or manage OmniRoute. In first-run setup, select the existing gateway and choose **CHECK GATEWAY**.
+## Build, Test & Publish (Windows / .NET 10 LTS SDK)
 
-Do not run upstream local-model or voice setup instructions. Do not add direct AI-provider keys to AERON. The route's actual cost depends on your OmniRoute configuration and must be checked there.
+Requires the **.NET 10 LTS SDK** (`10.0.100` or newer `10.0.x` feature band, pinned in [`global.json`](global.json)).
 
-There is **no installer yet**. Release packaging for the Python backend and agent sidecars is not complete, so do not treat a Release bundle as ready to install. Device-level testing on the target Windows PC and a full security review also remain outstanding.
+```powershell
+# Verify repository hygiene and policy constraints
+pwsh -NoProfile -File scripts/verify-repo-hygiene.ps1
 
-## Status
+# Restore, build (Release, warnings-as-errors), and execute automated tests
+dotnet restore Aeron.sln
+dotnet build Aeron.sln -c Release --no-restore -warnaserror
+dotnet test Aeron.sln -c Release --no-build --verbosity normal
 
-The existing JARVIS application source has been imported and adapted in this repository; it was not rewritten from scratch. The current migration branch is `arena/aeron-tauri-migration`.
+# Publish native Windows x64 executable (framework-dependent)
+dotnet publish src/Aeron.Desktop/Aeron.Desktop.csproj -c Release -r win-x64 --self-contained false -warnaserror -o artifacts/publish/win-x64
+```
+
+Launching the framework-dependent `Aeron.Desktop.exe` requires the **.NET 10 LTS Windows Desktop Runtime (`Microsoft.WindowsDesktop.App 10.0.x`, `x64`)** on Windows 11 25H2+ (included automatically with the .NET 10 LTS SDK; install `Microsoft.DotNet.DesktopRuntime.10` `x64` when running the standalone published artifact without the SDK).
+
+Runtime application files are stored exclusively under `%LOCALAPPDATA%\Aeron` (`config`, `data`, `data\backups`, `logs`) with current-user Windows ACL protection—never inside the repository, cloud-synced `Documents`, or OmniRoute directories.
+
+---
+
+## Non-Negotiable Core Principles
+
+- **₹0 Budget & Fail-Closed Routing:** Remote-only inference with zero paid fallback and zero local LLM runtimes or model weight downloads.
+- **OmniRoute Preservation:** Existing OmniRoute installation, configuration, and data remain untouched.
+- **Sovereign Architecture:** Custom AERON engines with zero third-party agent frameworks and zero v1 skill-script execution.
+- **Project Owner Authority:** Ultimate Owner control over consequential actions, external disclosures, external communications, and external account modifications, backed by unconditional secret redaction.
+
+For interactive Windows 11 25H2+ verification and empirical resource measurement on `APEX`, follow [`docs/milestones/M1-APEX-VERIFICATION.md`](docs/milestones/M1-APEX-VERIFICATION.md).
+
+
+---
+
+## Experimental JARVIS-derived desktop migration
+
+A separate experimental Tauri 2 / React / Python desktop shell has been added for evaluation from the MIT-licensed JARVIS project. **It does not replace the canonical AERON WPF/.NET 10 application in `Aeron.sln`**, and its architecture has not been Owner-accepted.
+
+See [`AERON-MIGRATION.md`](AERON-MIGRATION.md) for the exact source revision, source-run instructions, remote-only OmniRoute constraints, disabled features, and known release-packaging limitations. Upstream JARVIS documentation is isolated under `upstream-docs/jarvis/`; its MIT licence is separately recorded under `third_party/JARVIS/LICENSE`. The root `LICENSE` and original AERON project files remain unchanged.

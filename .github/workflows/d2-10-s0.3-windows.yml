@@ -1,0 +1,339 @@
+name: D2-10 S0.3 SQLite3MC integration (non-production)
+
+# NON-PRODUCTION. Isolated integration prototype for D2-10 / proposed D2-11.
+# Separate from AERON Windows CI: it is not a release gate and approves nothing.
+#
+# What it does:
+#   1. builds SQLite3MC from the pinned upstream commit (no prebuilt binary is downloaded);
+#   2. fetches the pinned production sources the prototype compiles;
+#   3. runs the I-01..I-14 suite plus the same-process X-01 test;
+#   4. publishes evidence and fails the job if any test fails.
+#
+# Why `bin/s0-3`: the architecture test allows exactly 10 .csproj files outside bin/, obj/, artifacts/
+# and TestResults/. The prototype projects are committed as .proto and materialised inside bin/ at run
+# time, so no commit adds a project and the production solution is untouched.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'arena/**'
+    paths:
+      - 'prototypes/d2-10-sqlite3mc/**'
+      - '.github/workflows/d2-10-s0.3-windows.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: d2-10-s0-3-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1'
+  # Optional re-pin of the Phase 1 sources. Empty means the committed hash in the fetch step is used.
+  AERON_S0_3_PRODUCTION_REF: ${{ vars.AERON_S0_3_PRODUCTION_REF }}
+
+jobs:
+  sqlite3mc-integration:
+    name: S0.3 SQLite3MC integration (Windows x64 · .NET 10)
+    runs-on: windows-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup .NET 10 LTS SDK (global.json)
+        uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - name: Verify active .NET 10 LTS SDK
+        shell: pwsh
+        run: |
+          $sdkVersion = (dotnet --version).Trim()
+          Write-Host "Active .NET SDK: $sdkVersion"
+          if (-not $sdkVersion.StartsWith('10.0.')) {
+            Write-Error "Policy violation: expected .NET 10.0.x LTS SDK, got '$sdkVersion'."
+            exit 1
+          }
+
+      - name: Build SQLite3MC from the pinned commit
+        shell: pwsh
+        run: |
+          $out = "$env:RUNNER_TEMP/s0-3-native"
+          # Same absolute work path as S0/S0.2 so build evidence stays comparable across workflows.
+          pwsh -NoProfile -File prototypes/d2-10-sqlite3mc/native/Build-SQLite3MC.ps1 -OutDir $out -WorkDir "$env:RUNNER_TEMP/d2-10-build"
+          if ($LASTEXITCODE -ne 0) { throw "SQLite3MC build failed." }
+          # The build script emits the artefact as e_sqlite3.dll (a drop-in for Microsoft.Data.Sqlite).
+          # It is registered under the e_sqlite3mc provider identity at run time, not by its file name.
+          $dll = Join-Path $out 'e_sqlite3.dll'
+          if (-not (Test-Path -LiteralPath $dll)) { throw "SQLite3MC did not produce e_sqlite3.dll." }
+          $hash = (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash.ToLowerInvariant()
+          Write-Host "::notice title=S0.3 native::e_sqlite3.dll (SQLite3MC) sha256=$hash"
+
+      - name: Fetch the pinned production sources (read-only, shallow)
+        shell: pwsh
+        run: |
+          # The Phase 1 memory sources are on the unmerged PR #8 branch at audit time. The prototype must
+          # compile the real code, not a mock, so it fetches that exact commit. No checkout, no branch
+          # switch, nothing written back to the working tree.
+          #
+          # Job logs and artifacts are not readable from every environment (an S0.2 finding), so every
+          # failure path here emits its own annotation instead of relying on the log tail.
+          function Fail([string]$message, [string]$detail) {
+            Write-Host "::error title=S0.3 production fetch::$message"
+            if ($detail) {
+              $escaped = ($detail -replace '%', '%25' -replace "`r", '%0D' -replace "`n", '%0A')
+              Write-Host ("::error title=S0.3 fetch detail::{0}" -f $escaped.Substring(0, [Math]::Min(3000, $escaped.Length)))
+            }
+            throw $message
+          }
+
+          $root  = Join-Path $env:RUNNER_TEMP 's0-3-production'
+          $clone = Join-Path $env:RUNNER_TEMP 's0-3-production.git'
+          Remove-Item -LiteralPath $root, $clone -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $root, $clone | Out-Null
+
+          # Pin by commit (a branch name moves; a hash does not). The override exists for re-pinning.
+          $productionRef = if ($env:AERON_S0_3_PRODUCTION_REF) { $env:AERON_S0_3_PRODUCTION_REF } else { 'c8c9dc187c22425776374a49eba0a45c4b8a4b6b' }
+          $repoUrl = "https://github.com/${{ github.repository }}.git"
+
+          Push-Location $clone
+          try {
+            git init --quiet 2>&1 | Out-String | Write-Host
+            git remote add origin $repoUrl 2>&1 | Out-String | Write-Host
+
+            # Same shape the S0.2 workflows use for pinned upstreams: init, remote add, shallow fetch of
+            # one commit, verify HEAD. Retried once because a transient runner network error must not
+            # masquerade as a source problem.
+            $fetchLog = $null
+            for ($attempt = 1; $attempt -le 2; $attempt++) {
+              $fetchLog = (git fetch --depth 1 origin $productionRef 2>&1 | Out-String)
+              Write-Host $fetchLog
+              if ($LASTEXITCODE -eq 0) { break }
+              Write-Host "::warning title=S0.3 production fetch::attempt $attempt failed for '$productionRef'"
+              Start-Sleep -Seconds 5
+            }
+            if ($LASTEXITCODE -ne 0) { Fail "git fetch failed for '$productionRef'" $fetchLog }
+
+            $pinned = (git rev-parse FETCH_HEAD).Trim()
+            if ($LASTEXITCODE -ne 0 -or -not $pinned) { Fail "git rev-parse FETCH_HEAD failed" $pinned }
+            if ($productionRef -match '^[0-9a-f]{40}$' -and $pinned -ne $productionRef) {
+              Fail "fetched commit $pinned does not match the pin $productionRef" ''
+            }
+
+          }
+          finally { Pop-Location }
+
+          # Extract the pinned tree without touching the working checkout. Run inside the clone (a
+          # --git-dir pointing at the working tree, not its .git, yields an empty archive) and write to a
+          # file so git's and tar's exit codes are checked separately: in a pipeline only the last command
+          # sets $LASTEXITCODE, which is how an empty archive could previously look like success.
+          $archiveFile = Join-Path $env:RUNNER_TEMP 's0-3-production.tar'
+          Remove-Item -LiteralPath $archiveFile -Force -ErrorAction SilentlyContinue
+          Push-Location $clone
+          try {
+            $archiveLog = (git archive --format=tar --output=$archiveFile $pinned 2>&1 | Out-String)
+            if ($LASTEXITCODE -ne 0) { Fail "git archive failed for $pinned" $archiveLog }
+          }
+          finally { Pop-Location }
+
+          if (-not (Test-Path -LiteralPath $archiveFile) -or (Get-Item -LiteralPath $archiveFile).Length -eq 0) {
+            Fail "git archive produced no bytes for $pinned" ''
+          }
+
+          tar -xf $archiveFile -C $root
+          if ($LASTEXITCODE -ne 0) { Fail "extracting the pinned tree failed" '' }
+
+          $extracted = @(Get-ChildItem -Path $root -Recurse -File).Count
+          $memory = Join-Path $root 'src/Aeron.Infrastructure/Memory/Sqlite/SqliteMemoryStore.cs'
+          if (-not (Test-Path -LiteralPath $memory)) {
+            Fail "the pinned ref '$pinned' does not contain the Phase 1 memory store ($extracted files extracted)" ''
+          }
+
+          Write-Host "::notice title=S0.3 production sources::commit=$pinned; Phase 1 memory store present"
+          "AERON_PRODUCTION_ROOT=$root" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "AERON_S0_3_PRODUCTION_COMMIT=$pinned" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Materialise the .proto projects inside bin/ (architecture-test-neutral)
+        shell: pwsh
+        run: |
+          $base = Join-Path (Get-Location) 'bin/s0-3/prototype'
+          Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path (Join-Path $base 'Prototype.TestKit'), (Join-Path $base 'Prototype.Tests') | Out-Null
+
+          # Contents of each source folder, not the folder itself: `*` includes this folder and a
+          # recursive copy of a directory into itself would nest the tree.
+          Get-ChildItem -LiteralPath 'prototypes/d2-10-sqlite3mc/src/Prototype.TestKit' -Force |
+            Copy-Item -Destination (Join-Path $base 'Prototype.TestKit') -Recurse -Force
+          Get-ChildItem -LiteralPath 'prototypes/d2-10-sqlite3mc/src/Prototype.Tests' -Force |
+            Copy-Item -Destination (Join-Path $base 'Prototype.Tests') -Recurse -Force
+
+          Move-Item -Force (Join-Path $base 'Prototype.TestKit/Prototype.TestKit.proto') (Join-Path $base 'Prototype.TestKit/Prototype.TestKit.csproj')
+          Move-Item -Force (Join-Path $base 'Prototype.Tests/Prototype.Tests.proto')     (Join-Path $base 'Prototype.Tests/Prototype.Tests.csproj')
+
+          # The committed ProjectReference names the materialised project; fail loudly if a rename drifts.
+          $referenced = Join-Path $base 'Prototype.TestKit/Prototype.TestKit.csproj'
+          if (-not (Test-Path -LiteralPath $referenced)) { throw "Prototype.TestKit.csproj is missing after materialisation." }
+
+          # Both project files must be well-formed XML whose root element is <Project>. A stray leading
+          # character (for example a shell comment) fails here with a readable message, not MSB4025 later.
+          foreach ($projectFile in @(
+              (Join-Path $base 'Prototype.TestKit/Prototype.TestKit.csproj'),
+              (Join-Path $base 'Prototype.Tests/Prototype.Tests.csproj'))) {
+            try {
+              [xml]$doc = Get-Content -LiteralPath $projectFile -Raw
+              if ($doc.DocumentElement.LocalName -ne 'Project') {
+                throw "root element is <$($doc.DocumentElement.LocalName)>, expected <Project>"
+              }
+            } catch {
+              throw "Project file '$projectFile' is not valid MSBuild XML: $($_.Exception.Message)"
+            }
+          }
+          Write-Host "::notice title=S0.3 layout::both project files parse as MSBuild XML"
+
+          # Structural guard: the production tree must still contain exactly the 10 solution projects and
+          # no prototype project may have leaked into it.
+          $leaked = @(Get-ChildItem -Path (Join-Path (Get-Location) 'prototypes') -Recurse -Filter '*.csproj')
+          if ($leaked.Count -ne 0) { throw "A .csproj leaked into prototypes/: $($leaked -join ', ')" }
+          $solutionProjects = @(Get-ChildItem -Path (Get-Location) -Recurse -Filter '*.csproj' |
+            Where-Object { $_.FullName -notmatch '\\(bin|obj|artifacts|TestResults)\\' })
+          if ($solutionProjects.Count -ne 10) {
+            throw "Architecture invariant broken: expected 10 .csproj files, found $($solutionProjects.Count)."
+          }
+          Write-Host "::notice title=S0.3 layout::proto projects materialised under bin/s0-3/prototype; no .csproj added to the repository"
+
+      - name: Diagnose the prototype restore (always informative)
+        shell: pwsh
+        run: |
+          $project = 'bin/s0-3/prototype/Prototype.TestKit/Prototype.TestKit.csproj'
+          dotnet restore $project 2>&1 | Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP 's0-3-restore.log')
+          $assets = 'bin/s0-3/prototype/Prototype.TestKit/obj/project.assets.json'
+          if (-not (Test-Path -LiteralPath $assets)) {
+            Write-Host "::error title=S0.3 restore::project.assets.json was not produced; restore did not complete"
+            $tail = (Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 's0-3-restore.log') | Select-Object -Last 20) -join "`n"
+            Write-Host ("::error title=S0.3 restore tail::{0}" -f (($tail -replace '%','%25' -replace "`r",'%0D' -replace "`n",'%0A')))
+            exit 1
+          }
+          $json = Get-Content -LiteralPath $assets -Raw | ConvertFrom-Json
+          $targets = @($json.targets.PSObject.Properties | ForEach-Object { $_.Name })
+          $libraries = @($json.libraries.PSObject.Properties | ForEach-Object { $_.Name })
+          Write-Host ("::notice title=S0.3 restore targets::{0}" -f ($targets -join '; '))
+          Write-Host ("::notice title=S0.3 restore libraries::{0}" -f ($libraries -join '; '))
+          $sqlite = @($libraries | Where-Object { $_ -match 'Sqlite|SQLitePCLRaw' })
+          if ($sqlite.Count -eq 0) {
+            Write-Host "::error title=S0.3 restore::none of the SQLite packages resolved"
+          } else {
+            Write-Host ("::notice title=S0.3 sqlite packages::{0}" -f ($sqlite -join '; '))
+          }
+
+      - name: Build the prototype (Release, warnings as errors)
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 's0-3-build.log'
+          # Diagnostic logging, so the failure is visible even when the console log is not reachable.
+          dotnet build bin/s0-3/prototype/Prototype.Tests/Prototype.Tests.csproj -c Release -warnaserror `
+            -v:n -consoleloggerparameters:NoSummary 2>&1 | Tee-Object -FilePath $log
+          $buildCode = $LASTEXITCODE
+          New-Item -ItemType Directory -Force -Path (Join-Path $env:RUNNER_TEMP 's0-3-evidence') | Out-Null
+          Copy-Item -LiteralPath $log -Destination (Join-Path $env:RUNNER_TEMP 's0-3-evidence/build.log') -Force
+          if ($buildCode -ne 0) {
+            # Compiler output is the only useful diagnosis and job logs are not always reachable, so emit
+            # the errors themselves as annotations (chunked; GitHub truncates a step to about 10).
+            # MSBuild colourises its output with ANSI escapes, which break a naive pattern match; drop them.
+            # Any ANSI escape sequence, not just colour: MSBuild mixes colour, cursor and reset codes.
+            $clean = @(Get-Content -LiteralPath $log | ForEach-Object { $_ -replace "\x1b\[[0-9;?]*[A-Za-z]", '' })
+            # Real compiler diagnostics carry a 'file.cs(line,col):' prefix. Match that, not the message text.
+            $errors = @($clean | Where-Object { $_ -match ': (error|warning) CS\d+' })
+            if ($errors.Count -eq 0) { $errors = @($clean | Select-Object -Last 120) }
+            $text = ($errors -join "`n")
+            for ($i = 0; $i -lt [Math]::Ceiling($text.Length / 3000); $i++) {
+              $chunk = $text.Substring($i * 3000, [Math]::Min(3000, $text.Length - $i * 3000))
+              $escaped = ($chunk -replace '%', '%25' -replace "`r", '%0D' -replace "`n", '%0A')
+              Write-Host ("::error title=S0.3 build {0}/{1}::{2}" -f ($i + 1), [Math]::Ceiling($text.Length / 3000), $escaped)
+            }
+            throw "Prototype build failed."
+          }
+
+      - name: Run the S0.3 integration suite
+        shell: pwsh
+        run: |
+          $env:AERON_S0_3_NATIVE_DLL = "$env:RUNNER_TEMP/s0-3-native/e_sqlite3.dll"
+          $results = Join-Path $env:RUNNER_TEMP 's0-3-results'
+          New-Item -ItemType Directory -Force -Path $results | Out-Null
+          $log = Join-Path $env:RUNNER_TEMP 's0-3-test.log'
+          dotnet test bin/s0-3/prototype/Prototype.Tests/Prototype.Tests.csproj -c Release --no-build `
+            --logger "trx" --results-directory $results --verbosity normal 2>&1 | Tee-Object -FilePath $log
+          $code = $LASTEXITCODE
+          # Always annotate the headline result, so a genuine pass and a silent no-op test run are
+          # distinguishable from the check-runs API alone.
+          $summary = @(Get-Content -LiteralPath $log | Where-Object { $_ -match '^(Passed!|Failed!|Skipped!)' } | Select-Object -Last 2)
+          $counts  = @(Get-Content -LiteralPath $log | Where-Object { $_ -match '^\s+(Total|Passed|Failed|Skipped):\s+\d+' } | Select-Object -Last 4)
+          Write-Host ("::notice title=S0.3 suite result::{0}" -f (($summary + $counts) -join ' | ' -replace '[%\r\n]',' '))
+          if ($code -ne 0) {
+            $all = @(Get-Content -LiteralPath $log)
+            $table = @($all | Where-Object { $_ -match '^\s*\|\s*`' })
+            $failures = if ($table.Count -gt 0) { $table } else { @($all | Where-Object { $_ -match 'Failed |Error Message' } | Select-Object -First 80) }
+            $text = ($failures -join "`n")
+            for ($i = 0; $i -lt [Math]::Ceiling([Math]::Max($text.Length,1) / 12000); $i++) {
+              $chunk = $text.Substring($i * 12000, [Math]::Min(12000, $text.Length - $i * 12000))
+              $escaped = ($chunk -replace '%', '%25' -replace "`r", '%0D' -replace "`n", '%0A')
+              Write-Host ("::error title=S0.3 test failures {0}::{1}" -f ($i + 1), $escaped)
+            }
+          }
+          if ($code -ne 0) {
+            Write-Host "::error title=S0.3 suite::test run returned $code"
+          }
+          exit $code
+
+      - name: Publish the evidence summary (always)
+        if: always()
+        shell: pwsh
+        run: |
+          $results  = Join-Path $env:RUNNER_TEMP 's0-3-results'
+          $evidence = Join-Path $env:RUNNER_TEMP 's0-3-evidence'
+          $native   = Join-Path $env:RUNNER_TEMP 's0-3-native/e_sqlite3.dll'
+          New-Item -ItemType Directory -Force -Path $evidence | Out-Null
+
+          # The prototype test project renders TRX -> Markdown/CSV itself (--report mode), so the evidence
+          # format is compiled and testable rather than an inline script. It always runs after the suite,
+          # pass or fail.
+          dotnet run --project bin/s0-3/prototype/Prototype.Tests/Prototype.Tests.csproj -c Release --no-build -- `
+            --report $results $evidence $native 2>&1 | Tee-Object -FilePath (Join-Path $evidence 'report.log')
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::warning title=S0.3 evidence::report shim returned $LASTEXITCODE; see report.log"
+          }
+
+          if (Test-Path -LiteralPath (Join-Path $env:RUNNER_TEMP 's0-3-native/manifest.json')) {
+            Copy-Item (Join-Path $env:RUNNER_TEMP 's0-3-native/manifest.json') $evidence -Force
+            Get-ChildItem -Path (Join-Path $env:RUNNER_TEMP 's0-3-native') -Filter 'licence-*' | Copy-Item -Destination $evidence -Force
+          }
+
+          $summary = Join-Path $evidence 'summary.md'
+          if (Test-Path -LiteralPath $summary) {
+            # Job logs are not readable outside GitHub (S0.2 finding), so the summary also goes out as
+            # annotations, chunked because GitHub truncates a step to about 10.
+            $text = Get-Content -LiteralPath $summary -Raw
+            $chunkSize = 3000
+            $parts = [Math]::Ceiling($text.Length / $chunkSize)
+            for ($i = 0; $i -lt $parts; $i++) {
+              $chunk = $text.Substring($i * $chunkSize, [Math]::Min($chunkSize, $text.Length - $i * $chunkSize))
+              $escaped = ($chunk -replace '%', '%25' -replace "`r", '%0D' -replace "`n", '%0A')
+              Write-Host ("::notice title=S0.3 summary {0}/{1}::{2}" -f ($i + 1), $parts, $escaped)
+            }
+          } else {
+            Write-Host "::error title=S0.3::no summary produced; see the test step output"
+          }
+
+      - name: Upload S0.3 evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: d2-10-s0-3-sqlite3mc
+          path: ${{ runner.temp }}/s0-3-evidence
+          retention-days: 30
+          if-no-files-found: warn

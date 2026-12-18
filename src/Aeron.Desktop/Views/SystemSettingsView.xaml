@@ -1,0 +1,236 @@
+<UserControl x:Class="Aeron.Desktop.Views.SystemSettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Aeron.Desktop.Controls"
+             xmlns:vm="clr-namespace:Aeron.Desktop.ViewModels"
+             Background="Transparent"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True"
+             TextOptions.TextFormattingMode="Display">
+
+    <ScrollViewer Style="{StaticResource AeronScrollViewerStyle}"
+                  Padding="24,20,20,24"
+                  Focusable="False">
+        <StackPanel>
+
+            <TextBlock Text="Configuration, storage, and platform. Only settings that AERON can genuinely persist are editable; everything else is shown with the reason it is read-only."
+                       Style="{StaticResource AeronBodyStyle}" />
+
+            <Grid Margin="0,15,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Margin="0,0,10,0">
+
+                    <!-- Window behaviour: the one genuinely writable setting. -->
+                    <Border Style="{StaticResource AeronCardBorderStyle}">
+                        <StackPanel>
+                            <TextBlock Text="WINDOW BEHAVIOUR" Style="{StaticResource AeronCardHeadingStyle}" />
+
+                            <CheckBox IsChecked="{Binding CloseToTray}"
+                                      Style="{StaticResource AeronToggleSwitchStyle}"
+                                      Content="Minimise to the system tray when the window is closed"
+                                      AutomationProperties.Name="Minimise to system tray when the window is closed" />
+
+                            <TextBlock Text="The close button (X) hides AERON to the Windows notification area instead of exiting. The process, the lifecycle, the database, and the logger all keep running."
+                                       Style="{StaticResource AeronCaptionStyle}"
+                                       Margin="0,8,0,0" />
+
+                            <Grid Margin="0,14,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock Grid.Column="0"
+                                           Text="{Binding SaveStatusText}"
+                                           Style="{StaticResource AeronCaptionStyle}"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,12,0" />
+
+                                <Button Grid.Column="1"
+                                        Content="Apply"
+                                        Command="{Binding SaveWindowPreferenceCommand}"
+                                        Style="{StaticResource AeronPrimaryButtonStyle}"
+                                        AutomationProperties.Name="Apply window preference" />
+                            </Grid>
+
+                            <Border Height="1" Background="{StaticResource AeronOutlineVariantBrush}" Margin="0,16,0,14" />
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" MaxWidth="190" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Start minimised to tray" Style="{StaticResource AeronCaptionStyle}" />
+                                <TextBlock Grid.Column="1" Text="{Binding StartMinimizedText}" Style="{StaticResource AeronValueStyle}" FontSize="12.5" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Security invariants: locked, read-only. -->
+                    <Border Style="{StaticResource AeronCardBorderStyle}" Margin="0,20,0,0">
+                        <StackPanel>
+                            <TextBlock Text="SECURITY INVARIANTS (LOCKED)" Style="{StaticResource AeronCardHeadingStyle}" />
+                            <TextBlock Text="These values are enforced fail-closed at startup and at save time. They are not editable from the shell, because changing one is an Owner decision and not a UI preference."
+                                       Style="{StaticResource AeronCaptionStyle}"
+                                       Margin="0,0,0,12" />
+
+                            <ItemsControl ItemsSource="{Binding Invariants}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:ContextPanelItemViewModel}">
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" MaxWidth="210" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{Binding Label}" Style="{StaticResource AeronCaptionStyle}" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Value}" Style="{StaticResource AeronValueStyle}" FontSize="12.5" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Logging and memory -->
+                    <Grid Margin="0,20,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" Style="{StaticResource AeronCardBorderStyle}" Margin="0,0,10,0">
+                            <StackPanel>
+                                <TextBlock Text="LOGGING (READ-ONLY)" Style="{StaticResource AeronCardHeadingStyle}" />
+                                <TextBlock Text="Logging is configured once at startup and cannot be changed from the shell."
+                                           Style="{StaticResource AeronCaptionStyle}"
+                                           Margin="0,0,0,10" />
+
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" MaxWidth="140" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Minimum level" Style="{StaticResource AeronCaptionStyle}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding LogLevelText}" Style="{StaticResource AeronValueStyle}" FontSize="12.5" />
+                                </Grid>
+
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" MaxWidth="140" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="File size" Style="{StaticResource AeronCaptionStyle}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding LogSizeText}" Style="{StaticResource AeronValueStyle}" FontSize="12.5" />
+                                </Grid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" MaxWidth="140" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Retention" Style="{StaticResource AeronCaptionStyle}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding LogRetentionText}" Style="{StaticResource AeronValueStyle}" FontSize="12.5" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="1" Style="{StaticResource AeronCardBorderStyle}">
+                            <StackPanel>
+                                <TextBlock Text="MEMORY" Style="{StaticResource AeronCardHeadingStyle}" />
+
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" MaxWidth="140" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Mode" Style="{StaticResource AeronCaptionStyle}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding MemoryModeText}" Style="{StaticResource AeronValueStyle}" FontSize="12.5" />
+                                </Grid>
+
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" MaxWidth="140" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="State" Style="{StaticResource AeronCaptionStyle}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding MemoryStateText}" Style="{StaticResource AeronValueStyle}" FontSize="12.5" />
+                                </Grid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" MaxWidth="140" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Persistence" Style="{StaticResource AeronCaptionStyle}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding MemoryPersistenceText}" Style="{StaticResource AeronCaptionStyle}" />
+                                </Grid>
+
+                                <TextBlock Text="{Binding MemoryDetailText}"
+                                           Style="{StaticResource AeronCaptionStyle}"
+                                           Margin="0,10,0,0" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+
+                <!-- Right column: storage and platform -->
+                <StackPanel Grid.Column="1" Margin="10,0,0,0">
+
+                    <Border Style="{StaticResource AeronCardBorderStyle}">
+                        <StackPanel>
+                            <TextBlock Text="STORAGE" Style="{StaticResource AeronCardHeadingStyle}" />
+                            <TextBlock Text="AERON stores everything under the current user's isolated LocalApplicationData directory. Cloud-synced Documents locations are refused by policy."
+                                       Style="{StaticResource AeronCaptionStyle}"
+                                       Margin="0,0,0,12" />
+
+                            <ItemsControl ItemsSource="{Binding StoragePaths}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:ContextPanelItemViewModel}">
+                                        <StackPanel Margin="0,0,0,12">
+                                            <TextBlock Text="{Binding Label}" Style="{StaticResource AeronLabelStyle}" />
+                                            <TextBlock Text="{Binding Value}" Style="{StaticResource AeronMonoStyle}" FontSize="11" Margin="0,3,0,0" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource AeronCardBorderStyle}" Margin="0,20,0,0">
+                        <StackPanel>
+                            <TextBlock Text="PLATFORM" Style="{StaticResource AeronCardHeadingStyle}" />
+
+                            <TextBlock Text="Minimum operating system"
+                                       Style="{StaticResource AeronLabelStyle}" />
+                            <TextBlock Text="{Binding OsBaselineText}"
+                                       Style="{StaticResource AeronValueStyle}"
+                                       FontSize="12.5"
+                                       Margin="0,3,0,0" />
+
+                            <TextBlock Text="Policy version"
+                                       Style="{StaticResource AeronLabelStyle}"
+                                       Margin="0,12,0,0" />
+                            <TextBlock Text="{Binding PolicyVersionText}"
+                                       Style="{StaticResource AeronMonoStyle}"
+                                       FontSize="11.5"
+                                       Margin="0,3,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource AeronCardBorderStyle}" Margin="0,20,0,0">
+                        <StackPanel>
+                            <TextBlock Text="WHY SOME SETTINGS ARE READ-ONLY" Style="{StaticResource AeronCardHeadingStyle}" />
+                            <TextBlock Text="Logging is bound to the startup configuration, the security invariants are an Owner decision enforced fail-closed, and memory persistence is blocked until the data-protection question is approved. AERON does not offer switches it cannot honour."
+                                       Style="{StaticResource AeronBodyStyle}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

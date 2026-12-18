@@ -1,0 +1,34 @@
+<UserControl x:Class="Aeron.Desktop.Controls.AeronStatTile"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True"
+             TextOptions.TextFormattingMode="Display">
+
+    <Border Style="{StaticResource AeronSurfaceBorderStyle}" Padding="16,14" MinHeight="88">
+        <StackPanel>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0"
+                           Text="{Binding Label, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                           Style="{StaticResource AeronLabelStyle}"
+                           TextTrimming="CharacterEllipsis" />
+                <Ellipse Grid.Column="1"
+                         Style="{StaticResource AeronTileStateDotStyle}" />
+            </Grid>
+
+            <TextBlock Text="{Binding Value, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                       Style="{StaticResource AeronValueStyle}"
+                       FontSize="17"
+                       Margin="0,6,0,0"
+                       TextTrimming="CharacterEllipsis" />
+
+            <TextBlock Text="{Binding Detail, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                       Style="{StaticResource AeronCaptionStyle}"
+                       Margin="0,4,0,0" />
+        </StackPanel>
+    </Border>
+</UserControl>

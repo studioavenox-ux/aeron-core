@@ -1,0 +1,41 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- =====================================================================
+         AERON Design System — Foundation compatibility layer
+         =====================================================================
+         The Milestone 1 / M2 shell used a flat "FoundationDark" palette.
+         Mission 07 replaces that palette with the approved AERON design
+         system. This dictionary is now a thin compatibility layer: it merges
+         the single design system and maps the historical resource keys onto
+         the current tokens, so no legacy binding breaks and there is exactly
+         one source of visual truth.
+         ===================================================================== -->
+
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Aeron.DataTemplates.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+
+    <!-- ===== Historical surface keys ================================== -->
+    <SolidColorBrush x:Key="AeronWindowBackgroundBrush" Color="#080B10" />
+    <SolidColorBrush x:Key="AeronHeaderBackgroundBrush" Color="#101722" />
+    <SolidColorBrush x:Key="AeronCardBackgroundBrush" Color="#151E2B" />
+    <SolidColorBrush x:Key="AeronBorderBrush" Color="#253237" />
+    <SolidColorBrush x:Key="AeronAccentBrush" Color="#00D9FF" />
+    <SolidColorBrush x:Key="AeronAccentMutedBrush" Color="#1A00D9FF" />
+
+    <!-- ===== Historical semantic keys ================================= -->
+    <SolidColorBrush x:Key="AeronSuccessBackgroundBrush" Color="#2634D399" />
+    <SolidColorBrush x:Key="AeronWarningBackgroundBrush" Color="#26FEBB29" />
+    <SolidColorBrush x:Key="AeronDangerBrush" Color="#FF5449" />
+    <SolidColorBrush x:Key="AeronButtonBackgroundBrush" Color="#1B2636" />
+    <SolidColorBrush x:Key="AeronButtonHoverBrush" Color="#151E2B" />
+    <SolidColorBrush x:Key="AeronButtonPressedBrush" Color="#080B10" />
+    <SolidColorBrush x:Key="AeronDangerButtonBrush" Color="#26FF5449" />
+    <SolidColorBrush x:Key="AeronDangerButtonHoverBrush" Color="#40FF5449" />
+
+    <!-- Historical checkbox style, retained so existing settings bindings
+         keep working. The switch template is the modern equivalent. -->
+    <Style x:Key="AeronCheckBoxStyle" TargetType="CheckBox" BasedOn="{StaticResource AeronToggleSwitchStyle}" />
+
+</ResourceDictionary>

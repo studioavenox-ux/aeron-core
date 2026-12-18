@@ -1,0 +1,91 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+    <!-- =====================================================================
+         AERON Design System — Tokens
+         =====================================================================
+         Single source of truth for the AERON visual language, translated
+         from the approved Google Stitch "AERON AI Command Centre" export.
+
+         Rules honoured by this dictionary:
+           * No runtime font downloads and no CDN references. Every font family
+             declares the intended face FIRST and native Windows fallbacks
+             after it, so the UI degrades gracefully when the brand face is
+             not installed on the machine.
+           * No shader effects, no blur, no continuous animation. Only cheap
+             colour / opacity transitions that the compositor can handle on
+             integrated graphics.
+           * Every colour is an explicit literal so the palette can be verified
+             mechanically by the design-system regression tests.
+         ===================================================================== -->
+
+    <!-- ===== Surfaces ================================================== -->
+    <SolidColorBrush x:Key="AeronSurfaceCanvasBrush" Color="#080B10" />
+    <SolidColorBrush x:Key="AeronSurfaceBaseBrush" Color="#101722" />
+    <SolidColorBrush x:Key="AeronSurfaceElevatedBrush" Color="#151E2B" />
+    <SolidColorBrush x:Key="AeronSurfaceRaisedBrush" Color="#1B2636" />
+
+    <!-- ===== Brand ====================================================== -->
+    <SolidColorBrush x:Key="AeronPrimaryBrush" Color="#00D9FF" />
+    <SolidColorBrush x:Key="AeronPrimarySoftBrush" Color="#3321D9FF" />
+    <SolidColorBrush x:Key="AeronPrimaryMutedBrush" Color="#1A00D9FF" />
+    <SolidColorBrush x:Key="AeronOnPrimaryBrush" Color="#041016" />
+
+    <!-- ===== Text ======================================================= -->
+    <SolidColorBrush x:Key="AeronTextPrimaryBrush" Color="#F1F5F9" />
+    <SolidColorBrush x:Key="AeronTextSecondaryBrush" Color="#B9C5D0" />
+    <SolidColorBrush x:Key="AeronTextMutedBrush" Color="#8996A7" />
+
+    <!-- ===== Semantic state ============================================ -->
+    <SolidColorBrush x:Key="AeronSuccessBrush" Color="#34D399" />
+    <SolidColorBrush x:Key="AeronSuccessSoftBrush" Color="#2634D399" />
+    <SolidColorBrush x:Key="AeronWarningBrush" Color="#FEBB29" />
+    <SolidColorBrush x:Key="AeronWarningSoftBrush" Color="#26FEBB29" />
+    <SolidColorBrush x:Key="AeronErrorBrush" Color="#FF5449" />
+    <SolidColorBrush x:Key="AeronErrorSoftBrush" Color="#26FF5449" />
+    <SolidColorBrush x:Key="AeronInfoBrush" Color="#00D9FF" />
+
+    <!-- ===== Outlines =================================================== -->
+    <SolidColorBrush x:Key="AeronOutlineBrush" Color="#546063" />
+    <SolidColorBrush x:Key="AeronOutlineVariantBrush" Color="#253237" />
+    <SolidColorBrush x:Key="AeronFocusRingBrush" Color="#00D9FF" />
+
+    <!-- ===== Typography ================================================
+         Brand faces first, native Windows fallbacks after. Nothing is
+         downloaded at runtime; if a brand face is missing, Windows renders
+         the next family in the list. -->
+    <FontFamily x:Key="AeronFontDisplay">Red Hat Text, Segoe UI Semibold, Segoe UI, Tahoma, Arial</FontFamily>
+    <FontFamily x:Key="AeronFontBody">Instrument Sans, Segoe UI, Tahoma, Arial</FontFamily>
+    <FontFamily x:Key="AeronFontMono">Source Code Pro, Consolas, Cascadia Mono, Courier New</FontFamily>
+
+    <!-- ===== Corner radii ============================================== -->
+    <CornerRadius x:Key="AeronRadiusXs">2</CornerRadius>
+    <CornerRadius x:Key="AeronRadiusSm">4</CornerRadius>
+    <CornerRadius x:Key="AeronRadiusMd">8</CornerRadius>
+    <CornerRadius x:Key="AeronRadiusLg">10</CornerRadius>
+    <CornerRadius x:Key="AeronRadiusXl">12</CornerRadius>
+    <CornerRadius x:Key="AeronRadiusXxl">16</CornerRadius>
+
+    <!-- ===== Spacing scale ============================================= -->
+    <sys:Double x:Key="AeronSpace1">4</sys:Double>
+    <sys:Double x:Key="AeronSpace2">8</sys:Double>
+    <sys:Double x:Key="AeronSpace3">12</sys:Double>
+    <sys:Double x:Key="AeronSpace4">16</sys:Double>
+    <sys:Double x:Key="AeronSpace5">20</sys:Double>
+    <sys:Double x:Key="AeronSpace6">24</sys:Double>
+    <sys:Double x:Key="AeronSpace8">32</sys:Double>
+
+    <!-- ===== Motion ====================================================
+         Two durations only, matching the approved Stitch motion spec.
+         120ms for control state changes, 200ms for panel transitions. -->
+    <Duration x:Key="AeronStateTransition">0:0:0.120</Duration>
+    <Duration x:Key="AeronPanelTransition">0:0:0.200</Duration>
+
+    <!-- ===== Control metrics =========================================== -->
+    <sys:Double x:Key="AeronTopBarHeight">56</sys:Double>
+    <sys:Double x:Key="AeronNavRailWidth">232</sys:Double>
+    <sys:Double x:Key="AeronStatusBarHeight">32</sys:Double>
+    <sys:Double x:Key="AeronContextPanelWidth">320</sys:Double>
+
+</ResourceDictionary>
