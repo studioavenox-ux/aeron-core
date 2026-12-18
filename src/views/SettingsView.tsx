@@ -13,13 +13,12 @@ type Tab = "general" | "ai" | "voice" | "permissions" | "backup" | "developers" 
 const TABS: { id: Tab; label: string }[] = [
   { id: "general", label: "General" },
   { id: "ai", label: "AI & models" },
-  { id: "voice", label: "Voice" },
-  { id: "permissions", label: "PC control & safety" },
+    { id: "permissions", label: "PC control & safety" },
   { id: "backup", label: "Backup & sync" },
   { id: "developers", label: "Developers" },
   { id: "system", label: "System" },
 ];
-const TAB_KEY = "jarvis.settingsTab";
+const TAB_KEY = "aeron.settingsTab";
 type Section = "provider" | "model" | "profile" | "voice";
 
 export default function SettingsView({ conn, onChanged }: { conn: Connection | null; onChanged: () => void }) {
@@ -101,7 +100,7 @@ export default function SettingsView({ conn, onChanged }: { conn: Connection | n
     const tick = window.setInterval(() => setEnrolling((n) => Math.max(1, n - 1)), 1000);
     try {
       const r = await enrollVoice(conn);
-      note("voice", { tone: "ok", text: `Got it. Only your voice wakes JARVIS now (${r.pieces} samples, match ${Math.round((r.consistency ?? 0) * 100)}%).` });
+      note("voice", { tone: "ok", text: `Got it. Only your voice wakes AERON now (${r.pieces} samples, match ${Math.round((r.consistency ?? 0) * 100)}%).` });
       setVoiceStatus(await getVoice(conn));
     } catch (e) {
       note("voice", { tone: "bad", text: (e as Error).message });
@@ -125,7 +124,7 @@ export default function SettingsView({ conn, onChanged }: { conn: Connection | n
       const v = await setVoice(conn, on);
       setVoiceStatus(v);
       if (on && !v.enabled) note("voice", { tone: "bad", text: v.error ?? `Voice files still missing: ${v.missing.join(", ")}.` });
-      else note("voice", { tone: "ok", text: on ? "Listening for “Hey JARVIS”. Say it, wait for the chime, then your request." : "Voice is off; the microphone is released." });
+      else note("voice", { tone: "ok", text: on ? "Listening for “Hey AERON”. Say it, wait for the chime, then your request." : "Voice is off; the microphone is released." });
     } catch (e) {
       note("voice", { tone: "bad", text: (e as Error).message });
     } finally {
@@ -156,14 +155,14 @@ export default function SettingsView({ conn, onChanged }: { conn: Connection | n
   const pickGateway = async () => {
     if (!conn) return;
     setBusy(true);
-    note("provider", { tone: "ok", text: "Starting the gateway in the background… the first start can take 2–3 minutes." });
+    note("provider", { tone: "ok", text: "Checking the existing OmniRoute endpoint…" });
     try {
       const r = await startGateway(conn);
       if (!r.running) {
         note("provider", { tone: "bad", text: r.error ?? "The gateway did not start." });
         return;
       }
-      const ready = r.started ? "Gateway started." : "Gateway is running.";
+      const ready = "Existing OmniRoute endpoint is reachable.";
       if (s?.provider === "gateway") note("provider", { tone: "ok", text: ready });
       else {
         setBusy(false);
@@ -183,7 +182,7 @@ export default function SettingsView({ conn, onChanged }: { conn: Connection | n
   const shown = presets.filter((p) => p.id === "gateway" || p.id === s.provider || s.providers_with_keys.includes(p.id));
   const hidden = presets.filter((p) => !shown.includes(p));
   const showBaseUrl = ["ollama", "custom", "gateway"].includes(preset.id);
-  const showKey = preset.needs_key || ["custom", "gateway"].includes(preset.id);
+  const showKey = preset.needs_key;
   const canConnect = !busy && (preset.needs_key ? !!key.trim() || (s.has_api_key && baseUrl !== s.base_url) : !!baseUrl.trim());
   const Note = ({ k }: { k: Section }) => (notes[k] ? <p className={notes[k]!.tone}>{notes[k]!.text}</p> : null);
 
@@ -216,19 +215,19 @@ export default function SettingsView({ conn, onChanged }: { conn: Connection | n
           </section>
           <section className="card">
             <h2>{tr("Language")}</h2>
-            <p className="dim small">{tr("The interface, JARVIS's replies and the offline voice.")} Hindi speech needs two more voice files:
+            <p className="dim small">{tr("The interface and AERON's replies. Voice is disabled in this build.")} Hindi speech needs two more voice files:
               see Voice setup in the README.</p>
             <div className="chips">
               {LANGS.map((l) => (
                 <button key={l.id} className={(s.language ?? "en") === l.id ? "on" : ""} disabled={busy}
-                  onClick={() => { setLang(l.id); save("profile", { language: l.id }, l.id === "hi" ? "JARVIS अब हिन्दी में बात करेगा।" : "JARVIS speaks English now."); }}>
+                  onClick={() => { setLang(l.id); save("profile", { language: l.id }, l.id === "hi" ? "AERON अब हिन्दी में बात करेगा।" : "AERON speaks English now."); }}>
                   {l.label}
                 </button>
               ))}
             </div>
           </section>
           <section className="card">
-            <h2>{tr("How JARVIS addresses you")}</h2>
+            <h2>{tr("How AERON addresses you")}</h2>
             <div className="grid2">
               <label>
                 <span>{tr("Your name")}</span>
@@ -246,7 +245,7 @@ export default function SettingsView({ conn, onChanged }: { conn: Connection | n
                 disabled={busy}
                 onChange={(e) =>
                   save("profile", { proactive_alerts: e.target.checked },
-                    e.target.checked ? "JARVIS will speak up about low battery, a full drive or sustained overload." : "Proactive alerts are off.")
+                    e.target.checked ? "AERON will speak up about low battery, a full drive or sustained overload." : "Proactive alerts are off.")
                 }
               />
               <span>Speak up proactively (low battery, full drive, sustained CPU or memory overload)</span>
@@ -258,10 +257,10 @@ export default function SettingsView({ conn, onChanged }: { conn: Connection | n
                 disabled={busy}
                 onChange={(e) =>
                   save("profile", { startup_briefing: e.target.checked },
-                    e.target.checked ? "JARVIS will brief you out loud each time it starts." : "Start-up briefing is off.")
+                    e.target.checked ? "AERON will brief you out loud each time it starts." : "Start-up briefing is off.")
                 }
               />
-              <span>Start-up briefing: system health, open apps and processes, spoken when JARVIS opens</span>
+              <span>Start-up briefing: system health, open apps and processes, spoken when AERON opens</span>
             </label>
             <label className="switch">
               <input
@@ -270,7 +269,7 @@ export default function SettingsView({ conn, onChanged }: { conn: Connection | n
                 disabled={busy}
                 onChange={(e) =>
                   save("profile", { presence_greetings: e.target.checked },
-                    e.target.checked ? "JARVIS will welcome you back after you've been away." : "No welcome back.")
+                    e.target.checked ? "AERON will welcome you back after you've been away." : "No welcome back.")
                 }
               />
               <span>Welcome me back after I've been away (uses mouse and keyboard idle time and screen lock, nothing else)</span>
@@ -282,7 +281,7 @@ export default function SettingsView({ conn, onChanged }: { conn: Connection | n
                 disabled={busy}
                 onChange={(e) =>
                   save("profile", { followups: e.target.checked },
-                    e.target.checked ? "JARVIS may follow up on a conversation left hanging (at most 3 times an hour)." : "No follow-ups.")
+                    e.target.checked ? "AERON may follow up on a conversation left hanging (at most 3 times an hour)." : "No follow-ups.")
                 }
               />
               <span>Keep conversations going: follow up on an open question or unfinished thread, at most 3 times an hour</span>
@@ -305,7 +304,7 @@ export default function SettingsView({ conn, onChanged }: { conn: Connection | n
           <>
           <section className="card provider-card">
             <h2>AI provider</h2>
-            <p className="dim small">Bring your own key. Keys are encrypted with Windows DPAPI and never leave this PC except to call the provider.</p>
+            <p className="dim small">AERON uses only your existing OmniRoute gateway. Provider credentials and model routing stay in OmniRoute; AERON does not store provider keys or manage that service.</p>
             <div className="providers" role="radiogroup" aria-label="AI provider">
               {shown.map((p) => (
                 <button
@@ -349,7 +348,7 @@ export default function SettingsView({ conn, onChanged }: { conn: Connection | n
             {showBaseUrl && (
               <label>
                 <span>Base URL</span>
-                <input value={baseUrl} spellCheck={false} placeholder="https://…/v1" onChange={(e) => setBaseUrl(e.target.value)} />
+                <input value={baseUrl} spellCheck={false} placeholder="http://127.0.0.1:20128/v1" readOnly={preset.id === "gateway"} onChange={(e) => setBaseUrl(e.target.value)} />
               </label>
             )}
             <div className="field-row">
@@ -379,7 +378,7 @@ export default function SettingsView({ conn, onChanged }: { conn: Connection | n
                   save("provider", body, `Connected to ${preset.name}.`, true);
                 }}
               >
-                {busy ? "CONNECTING…" : "CONNECT"}
+                {busy ? "CHECKING…" : preset.id === "gateway" ? "CHECK EXISTING GATEWAY" : "CONNECT"}
               </button>
               {s.has_api_key && (
                 <button className="ghost" disabled={busy} onClick={() => save("provider", { api_key: "" }, "Key removed.", true)}>
@@ -393,7 +392,7 @@ export default function SettingsView({ conn, onChanged }: { conn: Connection | n
           <section className="card">
             <h2>Models</h2>
             {!models ? (
-              <p className="dim">{loadingModels ? "Loading models…" : "Connect a provider first. The list comes from what your account can access."}</p>
+              <p className="dim">{loadingModels ? "Loading models…" : "Check the existing OmniRoute gateway first. The available model list comes from its configured remote route."}</p>
             ) : (
               <div className="grid2">
                 <label>
@@ -465,7 +464,7 @@ export default function SettingsView({ conn, onChanged }: { conn: Connection | n
               {!voice
                 ? "Checking voice…"
                 : voice.ready
-                  ? `Offline mode runs entirely on this PC: openWakeWord hears “Hey JARVIS”, ${voice.asr?.startsWith("NVIDIA") ? "NVIDIA Parakeet" : "Whisper"} turns speech into text, Piper speaks (British voice).`
+                  ? `Offline mode runs entirely on this PC: openWakeWord hears “Hey AERON”, ${voice.asr?.startsWith("NVIDIA") ? "NVIDIA Parakeet" : "Whisper"} turns speech into text, Piper speaks (British voice).`
                   : `Voice files still downloading or missing: ${voice.missing.join(", ") || "programs not unpacked yet"}.`}
             </p>
             {voice?.speaker_model && (
@@ -484,13 +483,13 @@ export default function SettingsView({ conn, onChanged }: { conn: Connection | n
                 ) : (
                   <p className="dim small">
                     {voice.voiceprint
-                      ? "JARVIS answers only your voice: other people, the TV and background talk are ignored, even if they say “Jarvis”."
-                      : "Teach JARVIS your voice (15 seconds of reading aloud) so it ignores everyone else. Stays on this PC."}
+                      ? "AERON answers only your voice: other people, the TV and background talk are ignored, even if they say “Jarvis”."
+                      : "Teach AERON your voice (15 seconds of reading aloud) so it ignores everyone else. Stays on this PC."}
                   </p>
                 )}
                 <div className="field-row">
                   <button disabled={enrolling > 0 || voiceBusy} onClick={teachVoice}>
-                    {enrolling > 0 ? "LISTENING…" : voice.voiceprint ? "RE-TEACH MY VOICE" : "TEACH JARVIS MY VOICE"}
+                    {enrolling > 0 ? "LISTENING…" : voice.voiceprint ? "RE-TEACH MY VOICE" : "TEACH AERON MY VOICE"}
                   </button>
                   {voice.voiceprint && enrolling === 0 && (
                     <button className="ghost" onClick={forget}>FORGET</button>

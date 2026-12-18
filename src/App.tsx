@@ -4,7 +4,7 @@ import type { Activity } from "./fx/activity";
 import { useTelemetry } from "./telemetry";
 import { setTheme } from "./theme";
 import { Connection, Overall, ShellStatus, getConnection, getStatus, insideShell, onStatus } from "./shell";
-import { BROWSER_TOOLS, Quota, VoiceEvent, getQuota, getSettings, getVoiceEvents, getVoiceSeq, startBriefing, stopSpeaking, toggleBrowserPanel } from "./api";
+import { BROWSER_TOOLS, Quota, VoiceEvent, getQuota, getSettings, getVoiceEvents, getVoiceSeq, stopSpeaking, toggleBrowserPanel } from "./api";
 import TaskPanel from "./views/TaskPanel";
 import ModelPicker from "./views/ModelPicker";
 import Onboarding from "./views/Onboarding";
@@ -78,7 +78,7 @@ function Gauge({ label, value }: { label: string; value: number | undefined }) {
 
 const clock = (epoch: number) => new Date(epoch * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
-/** Today's free-tier usage as JARVIS counted it. Neither Google nor most gateways report remaining
+/** Today's free-tier usage as AERON counted it. Neither Google nor most gateways report remaining
  *  quota, so limits appear once a provider's own quota error has named them. */
 const kilo = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${n}`);
 
@@ -105,7 +105,7 @@ function QuotaStrip({ conn, activity }: { conn: Connection | null; activity: Act
   const pct = main.limit ? Math.min(100, (main.used / main.limit) * 100) : null;
   return (
     <div className={`quota glass ${main.state === "out" ? "is-out" : ""}`}>
-      <button className="quota-row" onClick={() => setOpen(!open)} aria-expanded={open} title="Free-tier usage today, counted by JARVIS">
+      <button className="quota-row" onClick={() => setOpen(!open)} aria-expanded={open} title="Free-tier usage today, counted by AERON">
         <span className="quota-label">QUOTA</span>
         <span className="quota-model">{main.model}</span>
         <span className="quota-num">{main.state === "out" ? "OUT" : main.limit ? `${main.used}/${main.limit}` : `${main.used} today`}</span>
@@ -131,7 +131,7 @@ function QuotaStrip({ conn, activity }: { conn: Connection | null; activity: Act
               {q.tokens.input ? ` · ${Math.round((100 * q.tokens.cached) / q.tokens.input)}% from cache` : ""}
             </div>
           )}
-          <div className="quota-note">Counted by JARVIS; limits appear once a quota error names them.</div>
+          <div className="quota-note">Counted by AERON; limits appear once a quota error names them.</div>
         </div>
       )}
     </div>
@@ -208,10 +208,8 @@ class Subtitles {
   }
 }
 
-let briefingAsked = false; // once per window: the backend also refuses a second briefing per launch
-
-/** Follows the agent's voice events: shows when JARVIS is listening, hands what was heard to the
- *  chat, and lets a click stop JARVIS mid-sentence. */
+/** Follows the agent's voice events: shows when AERON is listening, hands what was heard to the
+ *  chat, and lets a click stop AERON mid-sentence. */
 function VoiceLink({ conn, onState, onTurn }: { conn: Connection | null; onState: (s: VoiceState) => void; onTurn: (conversationId: string) => void }) {
   const [state, setState] = useState<VoiceState>("off");
   const [caption, setCaption] = useState<string>("");
@@ -233,10 +231,6 @@ function VoiceLink({ conn, onState, onTurn }: { conn: Connection | null; onState
         if (after < 0) {
           try {
             after = (await getVoiceSeq(conn)).seq; // start from now: old events are history
-            if (!briefingAsked) {
-              briefingAsked = true; // JARVIS speaks first: the start-up briefing
-              startBriefing(conn).catch(() => {});
-            }
           } catch {
             await new Promise((r) => setTimeout(r, 2000));
             continue;
@@ -433,8 +427,8 @@ export default function App() {
   if (!shell) {
     return (
       <main className="not-shell">
-        <h1>J.A.R.V.I.S</h1>
-        <p>JARVIS is a desktop application. Open it from JARVIS.exe.</p>
+        <h1>A.E.R.O.N</h1>
+        <p>AERON is a desktop application. Open it from AERON.exe.</p>
       </main>
     );
   }
@@ -477,7 +471,7 @@ export default function App() {
             <svg viewBox="0 0 24 24">{ICONS[d]}</svg>
           </button>
         ))}
-        <button className={browserOpen ? "on" : ""} onClick={() => setBrowserOpen((o) => !o)} aria-label={t("Browser")} title={t("JARVIS's browser")}>
+        <button className={browserOpen ? "on" : ""} onClick={() => setBrowserOpen((o) => !o)} aria-label={t("Browser")} title={t("AERON's browser")}>
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9s1.3-6.4 3.8-9z" /></svg>
         </button>
         <button

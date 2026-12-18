@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { ProviderPreset, Settings, getProviders, getSettings, putSettings, setVoice } from "../api";
+import { ProviderPreset, Settings, getProviders, getSettings, putSettings } from "../api";
 import type { Connection } from "../shell";
 
 type Step = "welcome" | "you" | "ai" | "control" | "voice" | "done";
 const ORDER: Step[] = ["welcome", "you", "ai", "control", "voice", "done"];
 
-/** First-run setup for a new install: who you are, the AI key, what JARVIS may do, voice. Shown once (and
+/** First-run setup for a new install: who you are, the AI gateway, permission defaults and current voice availability. Shown once (and
  *  again from Settings > System). Every step can be skipped; everything is also in Settings. */
 export default function Onboarding({ conn, onChanged }: { conn: Connection | null; onChanged: () => void }) {
   const [open, setOpen] = useState(false);
@@ -14,12 +14,8 @@ export default function Onboarding({ conn, onChanged }: { conn: Connection | nul
   const [presets, setPresets] = useState<ProviderPreset[]>([]);
   const [name, setName] = useState("");
   const [address, setAddress] = useState("sir");
-  const [provider, setProvider] = useState("gemini");
-  const [key, setKey] = useState("");
+  const [provider, setProvider] = useState("gateway");
   const [baseUrl, setBaseUrl] = useState("");
-  const [full, setFull] = useState(false);
-  const [voiceOn, setVoiceOn] = useState(true);
-  const [briefing, setBriefing] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,8 +29,6 @@ export default function Onboarding({ conn, onChanged }: { conn: Connection | nul
         setAddress(fresh.address || "sir");
         setProvider(fresh.provider);
         setBaseUrl(fresh.base_url);
-        setFull(!!fresh.full_control);
-        setBriefing(fresh.startup_briefing);
         if (!fresh.onboarded) setOpen(true);
       })
       .catch(() => {});
@@ -71,12 +65,12 @@ export default function Onboarding({ conn, onChanged }: { conn: Connection | nul
 
   return (
     <div className="onboard-backdrop">
-      <div className="onboard glass" role="dialog" aria-label="Set up JARVIS">
+      <div className="onboard glass" role="dialog" aria-label="Set up AERON">
         <div className="onboard-steps">{ORDER.map((x) => <i key={x} className={x === step ? "on" : ORDER.indexOf(x) < ORDER.indexOf(step) ? "done" : ""} />)}</div>
 
         {step === "welcome" && (
           <>
-            <h2>Hello. I'm JARVIS.</h2>
+            <h2>Hello. I'm AERON.</h2>
             <p>I live on this PC: I talk with you, remember what matters to you, and use your apps, files and the web when you ask. A few quick choices and we're ready. You can change all of it later in Settings.</p>
             <div className="field-row"><button onClick={next}>LET'S GO</button><button className="ghost" onClick={finish}>SKIP SETUP</button></div>
           </>
@@ -97,7 +91,7 @@ export default function Onboarding({ conn, onChanged }: { conn: Connection | nul
         {step === "ai" && (
           <>
             <h2>My brain</h2>
-            <p className="dim small">I need an AI service to think with. Bring your own key (Google Gemini has a free tier at aistudio.google.com), or a local or self-hosted one. It's encrypted and stays on this PC.</p>
+            <p className="dim small">AERON uses your existing OmniRoute gateway at 127.0.0.1:20128. Configure a remote, no-cost model route in OmniRoute first; AERON does not install models or store provider keys.</p>
             <label>
               <span>Service</span>
               <select value={provider} onChange={(e) => { setProvider(e.target.value); setBaseUrl(presets.find((p) => p.id === e.target.value)?.base_url ?? ""); }}>
@@ -105,20 +99,12 @@ export default function Onboarding({ conn, onChanged }: { conn: Connection | nul
               </select>
             </label>
             {preset && !preset.needs_key && (
-              <label><span>Address</span><input value={baseUrl} spellCheck={false} placeholder="http://127.0.0.1:…/v1" onChange={(e) => setBaseUrl(e.target.value)} /></label>
+              <label><span>Existing OmniRoute address</span><input value={baseUrl} spellCheck={false} readOnly placeholder="http://127.0.0.1:20128/v1" /></label>
             )}
-            <label>
-              <span>API key{preset && !preset.needs_key ? " (if it needs one)" : ""}</span>
-              <input type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)}
-                placeholder={s.has_api_key && provider === s.provider ? "A key is already saved" : preset?.key_hint ?? ""} />
-            </label>
             <div className="field-row">
               <button className="ghost" onClick={back}>BACK</button>
               <button className="ghost" onClick={next}>LATER</button>
-              <button disabled={busy || (!!preset?.needs_key && !key.trim() && !(s.has_api_key && provider === s.provider))}
-                onClick={() => run(() => putSettings(conn, { provider, ...(key.trim() ? { api_key: key.trim() } : {}), ...(preset && !preset.needs_key ? { base_url: baseUrl.trim() } : {}) }))}>
-                {busy ? "CONNECTING…" : "CONNECT"}
-              </button>
+              <button disabled={busy || !preset || (preset.id === "gateway" && !baseUrl.trim())} onClick={() => run(() => putSettings(conn, { provider, ...(preset && !preset.needs_key ? { base_url: baseUrl.trim() } : {}) }))}>{busy ? "CHECKING…" : "CHECK GATEWAY"}</button>
             </div>
           </>
         )}
@@ -126,34 +112,23 @@ export default function Onboarding({ conn, onChanged }: { conn: Connection | nul
         {step === "control" && (
           <>
             <h2>What may I do on this PC?</h2>
-            <label className="choice">
-              <input type="radio" name="control" checked={!full} onChange={() => setFull(false)} />
-              <span><strong>Ask me first</strong> before changing anything: files, commands, apps. Best on a shared or work PC.</span>
-            </label>
-            <label className="choice">
-              <input type="radio" name="control" checked={full} onChange={() => setFull(true)} />
-              <span><strong>Full control</strong>: it's my own PC, just do it. Installing software, system changes, power and sending or paying still ask.</span>
-            </label>
+            <p className="dim small">AERON asks before every mapped action. High-risk actions remain approval-gated. There is no Full Control bypass in this build.</p>
             <p className="dim small">Fine-tune each kind of action later in Settings › PC control & safety.</p>
             <div className="field-row">
               <button className="ghost" onClick={back}>BACK</button>
-              <button disabled={busy} onClick={() => run(() => putSettings(conn, { full_control: full }))}>NEXT</button>
+              <button disabled={busy} onClick={() => run(() => putSettings(conn, { full_control: false }))}>NEXT</button>
             </div>
           </>
         )}
 
         {step === "voice" && (
           <>
-            <h2>Talking</h2>
-            <label className="switch"><input type="checkbox" checked={voiceOn} onChange={(e) => setVoiceOn(e.target.checked)} /><span>Listen for my voice: say "Jarvis" and your request</span></label>
-            <label className="switch"><input type="checkbox" checked={briefing} onChange={(e) => setBriefing(e.target.checked)} /><span>Give me a spoken briefing when JARVIS starts</span></label>
-            <p className="dim small">Tip: in Settings › Voice, "Teach JARVIS my voice" makes me answer only you.</p>
+            <h2>Voice</h2>
+            <p className="dim small">Voice input, local speech models and spoken briefings are disabled in this migration build. A remote, no-cost voice route must be separately validated before enablement.</p>
+            <p className="dim small">Typed chat is available once the existing OmniRoute endpoint has a working remote model configured.</p>
             <div className="field-row">
               <button className="ghost" onClick={back}>BACK</button>
-              <button disabled={busy} onClick={() => run(async () => {
-                await putSettings(conn, { startup_briefing: briefing });
-                await setVoice(conn, voiceOn).catch(() => null);  // voice files may still be downloading; Settings shows that
-              })}>NEXT</button>
+              <button disabled={busy} onClick={() => run(() => putSettings(conn, { voice_enabled: false, startup_briefing: false, full_control: false }))}>NEXT</button>
             </div>
           </>
         )}

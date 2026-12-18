@@ -307,7 +307,7 @@ class LLM:
         """Ask the strongest available model (the provider's pick) for a short review; None if it can't answer."""
         p = self.provider()
         try:
-            advisor = p.pick_advisor(await self._models(), self.chat_model)
+            advisor = self.chat_model
         except LLMError:
             advisor = self.chat_model
         schema = {"type": "object", "properties": {"on_track": {"type": "boolean"}, "advice": {"type": "string"}},
@@ -345,16 +345,12 @@ class LLM:
         return {**snap, "provider": self.provider_id, "provider_name": PRESETS.get(self.provider_id, {}).get("name", self.provider_id)}
 
     async def _chat_candidates(self) -> list[str]:
-        primary = self.chat_model
-        return self._available([primary] + self.provider().fallbacks(await self._models(), primary))
+        # AERON never silently switches to a different model: the selected OmniRoute route is explicit.
+        return [self.chat_model]
 
     async def _utility_candidates(self) -> list[str]:
-        p = self.provider()
-        primary = self.chat_model
-        models = await self._models()
-        utility = p.pick_utility(models, primary) if models else primary
-        names = [utility] + p.fallbacks(models, primary) + [primary]
-        return self._available(list(dict.fromkeys(n for n in names if n)))
+        # Utility/model-selection work uses the same explicitly selected model.
+        return [self.chat_model]
 
     async def _first_success(self, candidates: list[str], call: Callable[[str], Awaitable[T]], timeout: float = FIRST_RESPONSE_TIMEOUT_S,
                              backup_call: Callable[[Provider, str], Awaitable[T]] | None = None) -> T:

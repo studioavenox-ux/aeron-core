@@ -4,7 +4,7 @@ import type { Connection } from "../shell";
 
 const short = (name: string) => name.replace(/^models\//, "").replace(/^[a-z-]+\//, "");
 
-/** Header button: which model JARVIS thinks with. Open it to switch, see which models are resting after
+/** Header button: which model AERON thinks with. Open it to switch, see which models are resting after
  *  failures, and test one. */
 export default function ModelPicker({ conn, onChanged }: { conn: Connection | null; onChanged: () => void }) {
   const [open, setOpen] = useState(false);
@@ -54,7 +54,7 @@ export default function ModelPicker({ conn, onChanged }: { conn: Connection | nu
   if (!conn) return null;
   return (
     <div className="model-picker" ref={box}>
-      <button className="model-btn" onClick={() => setOpen((o) => !o)} title="The model JARVIS thinks with" aria-expanded={open}>
+      <button className="model-btn" onClick={() => setOpen((o) => !o)} title="The model AERON thinks with" aria-expanded={open}>
         <span className="model-glyph" aria-hidden>◈</span>
         {current ? short(current) : "model"}
       </button>
@@ -76,7 +76,7 @@ export default function ModelPicker({ conn, onChanged }: { conn: Connection | nu
               </li>
             ))}
           </ul>
-          <p className="dim small">If the chosen model is busy or out of quota, JARVIS uses the next one and says so.</p>
+          <p className="dim small">AERON does not switch models automatically. Choose a different route explicitly in OmniRoute and select its model here.</p>
         </div>
       )}
     </div>
