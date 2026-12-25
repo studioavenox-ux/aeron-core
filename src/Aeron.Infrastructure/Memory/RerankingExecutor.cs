@@ -49,12 +49,17 @@ public static class RerankingExecutor
         IReadOnlyList<RerankingScore> scores;
         try
         {
-            scores = await reranker.RerankAsync(query!, original, timeoutSource.Token)
-                .ConfigureAwait(false);
+            // WaitAsync bounds the caller's wait even if an implementation ignores cancellation.
+            var pending = reranker.RerankAsync(query!, original, timeoutSource.Token);
+            scores = await pending.WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
+        }
+        catch (TimeoutException)
+        {
+            return (original, RerankingOutcome.TimedOut);
         }
         catch (OperationCanceledException) when (timeoutSource.IsCancellationRequested)
         {
