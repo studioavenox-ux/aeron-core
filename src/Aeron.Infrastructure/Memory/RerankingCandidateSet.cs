@@ -13,17 +13,20 @@ public sealed class RerankingCandidateSet<T>
     private readonly IReadOnlyList<ScoredCandidate<T>> _allowed;
     private readonly IReadOnlyDictionary<string, ScoredCandidate<T>> _byId;
     private readonly IReadOnlyList<string> _submittedIds;
+    private readonly IReadOnlyList<ScoredCandidate<T>> _notSubmitted;
 
     private RerankingCandidateSet(
         IReadOnlyList<ScoredCandidate<T>> allowed,
         IReadOnlyDictionary<string, ScoredCandidate<T>> byId,
         IReadOnlyList<string> submittedIds,
+        IReadOnlyList<ScoredCandidate<T>> notSubmitted,
         IReadOnlyList<RerankingCandidate> candidates,
         bool isValid)
     {
         _allowed = allowed;
         _byId = byId;
         _submittedIds = submittedIds;
+        _notSubmitted = notSubmitted;
         Candidates = candidates;
         IsValid = isValid;
     }
@@ -60,7 +63,7 @@ public sealed class RerankingCandidateSet<T>
                 !byId.TryAdd(id, item))
             {
                 return new RerankingCandidateSet<T>(
-                    allowed, byId, [], [], isValid: false);
+                    allowed, byId, [], [], [], isValid: false);
             }
 
             if (candidatePayloads.Count < RerankingContract.MaxCandidates)
@@ -72,6 +75,7 @@ public sealed class RerankingCandidateSet<T>
             allowed,
             byId,
             submittedIds,
+            allowed.Skip(candidatePayloads.Count).ToArray(),
             candidatePayloads.ToArray(),
             isValid: true);
     }
@@ -114,11 +118,7 @@ public sealed class RerankingCandidateSet<T>
         foreach (var id in orderedIds)
             result.Add(_byId[id]);
 
-        var submitted = new HashSet<string>(_submittedIds, StringComparer.Ordinal);
-        result.AddRange(_allowed.Where(item => !submitted.Contains(
-            // The lookup is safe because Create validated every allowed identity.
-            _byId.First(pair => ReferenceEquals(pair.Value, item)).Key)));
-
+        result.AddRange(_notSubmitted);
         return result;
     }
 }
