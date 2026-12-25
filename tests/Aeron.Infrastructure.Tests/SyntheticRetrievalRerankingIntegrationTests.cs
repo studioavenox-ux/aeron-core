@@ -51,7 +51,7 @@ public sealed class SyntheticRetrievalRerankingIntegrationTests
             Assert.Equal("synthetic retrieval query", query);
             Assert.Equal(new[] { "memory-a", "memory-b", "memory-c" },
                 submitted.Select(candidate => candidate.CandidateId));
-            Assert.All(submitted, candidate => Assert.StartsWith("Synthetic memory passage", candidate.Content));
+            Assert.All(submitted, candidate => Assert.StartsWith("Synthetic memory passage", candidate.Text));
             return Task.FromResult<IReadOnlyList<RerankingScore>>(
             [
                 new("memory-c", 0.99),
