@@ -70,6 +70,7 @@ public sealed class RetrievalQualityBenchmarkTests
         var rerankedNdcg = new List<double>();
         var baselineMrr = new List<double>();
         var rerankedMrr = new List<double>();
+        var reportRows = new List<RetrievalBenchmarkReport.QueryComparison>();
 
         foreach (var scenario in CreateCorpus())
         {
@@ -87,6 +88,7 @@ public sealed class RetrievalQualityBenchmarkTests
             Assert.Equal(RerankingOutcome.Applied, reranked.Outcome);
             var rerankedIds = reranked.Candidates.Select(candidate => candidate.Item.Id).ToArray();
             var measured = RetrievalQualityMetrics.Calculate(rerankedIds, scenario.Grades, k);
+            reportRows.Add(new RetrievalBenchmarkReport.QueryComparison(scenario.Query, baseline, measured));
 
             Assert.True(measured.NdcgAtK >= baseline.NdcgAtK,
                 $"{scenario.Query}: NDCG@{k} regressed from {baseline.NdcgAtK:F4} to {measured.NdcgAtK:F4}.");
@@ -101,6 +103,21 @@ public sealed class RetrievalQualityBenchmarkTests
 
         Assert.True(rerankedNdcg.Average() > baselineNdcg.Average());
         Assert.True(rerankedMrr.Average() > baselineMrr.Average());
+
+        var report = RetrievalBenchmarkReport.Create(
+            "mission-28-corpus-v1",
+            "alpha|a1:0,a2:3,a3:2,a4:0;beta|b1:1,b2:0,b3:3,b4:2;gamma|c1:0,c2:1,c3:0,c4:2",
+            k,
+            reportRows);
+        Assert.Equal(3, report.Queries.Count);
+        Assert.Equal(baselineNdcg.Average(), report.BaselineAverage.NdcgAtK, 10);
+        Assert.Equal(rerankedNdcg.Average(), report.RerankedAverage.NdcgAtK, 10);
+        Assert.Equal(RetrievalBenchmarkReport.Serialize(report),
+            RetrievalBenchmarkReport.Serialize(RetrievalBenchmarkReport.Create(
+                "mission-28-corpus-v1",
+                "alpha|a1:0,a2:3,a3:2,a4:0;beta|b1:1,b2:0,b3:3,b4:2;gamma|c1:0,c2:1,c3:0,c4:2",
+                k,
+                reportRows)));
     }
 
     [Fact]
