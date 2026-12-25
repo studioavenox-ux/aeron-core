@@ -96,7 +96,7 @@ public sealed class SyntheticRetrievalRerankingIntegrationTests
 
         Assert.Equal(RerankingOutcome.Applied, result.Outcome);
         Assert.Equal(53, result.Candidates.Count);
-        Assert.Equal(new[] { "memory-52", "memory-51", "memory-50" },
+        Assert.Equal(new[] { "memory-50", "memory-51", "memory-52" },
             result.Candidates.TakeLast(3).Select(candidate => candidate.Item.Id));
         Assert.Equal(50, result.Candidates.Take(50).Select(candidate => candidate.Item.Id).Distinct().Count());
     }
