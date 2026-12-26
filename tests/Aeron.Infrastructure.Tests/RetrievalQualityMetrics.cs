@@ -28,15 +28,18 @@ internal static class RetrievalQualityMetrics
         var firstRelevantRank = Array.FindIndex(top,
             id => relevanceGrades.TryGetValue(id, out var grade) && grade > 0);
 
+        // Divide every gain by the maximum possible gain before summing. This
+        // common scale cancels in NDCG and avoids Math.Pow(2, grade) overflow.
+        var maxGrade = relevanceGrades.Count == 0 ? 0 : relevanceGrades.Values.Max();
         var dcg = top.Select((id, index) =>
                 relevanceGrades.TryGetValue(id, out var grade)
-                    ? (Math.Pow(2, grade) - 1) / Math.Log2(index + 2)
+                    ? NormalizedGain(grade, maxGrade) / Math.Log2(index + 2)
                     : 0)
             .Sum();
 
         var idealGrades = relevanceGrades.Values.OrderByDescending(value => value).Take(k).ToArray();
         var idealDcg = idealGrades.Select((grade, index) =>
-                (Math.Pow(2, grade) - 1) / Math.Log2(index + 2))
+                NormalizedGain(grade, maxGrade) / Math.Log2(index + 2))
             .Sum();
 
         return new Result(
@@ -44,5 +47,13 @@ internal static class RetrievalQualityMetrics
             RecallAtK: relevantCount == 0 ? 1.0 : (double)relevantInTop / relevantCount,
             ReciprocalRank: firstRelevantRank < 0 ? 0 : 1.0 / (firstRelevantRank + 1),
             NdcgAtK: idealDcg <= 0 ? 1.0 : dcg / idealDcg);
+    }
+
+    private static double NormalizedGain(int grade, int maxGrade)
+    {
+        if (maxGrade == 0) return 0;
+        var maxScale = Math.ScaleB(1.0, -maxGrade);
+        var scaledGrade = Math.ScaleB(1.0, grade - maxGrade);
+        return (scaledGrade - maxScale) / (1.0 - maxScale);
     }
 }
