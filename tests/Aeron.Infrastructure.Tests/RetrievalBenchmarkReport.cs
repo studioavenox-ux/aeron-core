@@ -53,11 +53,14 @@ internal static class RetrievalBenchmarkReport
         if (k <= 0) throw new ArgumentOutOfRangeException(nameof(k));
         if (comparisons.Count == 0)
             throw new ArgumentException("At least one query comparison is required.", nameof(comparisons));
-        if (comparisons.Any(item => string.IsNullOrWhiteSpace(item.QueryId) ||
+        if (comparisons.Any(item => item is null ||
+                                    string.IsNullOrWhiteSpace(item.QueryId) ||
                                     item.Baseline is null || item.Reranked is null))
             throw new ArgumentException("Query comparisons must have IDs and both metric snapshots.", nameof(comparisons));
         if (comparisons.Select(item => item.QueryId).Distinct(StringComparer.Ordinal).Count() != comparisons.Count)
             throw new ArgumentException("Query IDs must be unique.", nameof(comparisons));
+        if (comparisons.Any(item => !IsValid(item.Baseline) || !IsValid(item.Reranked)))
+            throw new ArgumentException("Metric values must be finite and within the inclusive range [0, 1].", nameof(comparisons));
 
         var ordered = comparisons.OrderBy(item => item.QueryId, StringComparer.Ordinal)
             .Select(item => new QueryReport(item.QueryId, item.Baseline, item.Reranked))
@@ -89,6 +92,15 @@ internal static class RetrievalBenchmarkReport
         ArgumentNullException.ThrowIfNull(report);
         return JsonSerializer.Serialize(report, JsonOptions);
     }
+
+    private static bool IsValid(RetrievalQualityMetrics.Result metrics) =>
+        IsUnitInterval(metrics.PrecisionAtK) &&
+        IsUnitInterval(metrics.RecallAtK) &&
+        IsUnitInterval(metrics.ReciprocalRank) &&
+        IsUnitInterval(metrics.NdcgAtK);
+
+    private static bool IsUnitInterval(double value) =>
+        double.IsFinite(value) && value is >= 0.0 and <= 1.0;
 
     private static AggregateMetrics Average(IEnumerable<RetrievalQualityMetrics.Result> results)
     {
