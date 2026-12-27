@@ -63,7 +63,7 @@ public sealed class RetrievalBenchmarkReportCodecTests
     [Fact]
     public void DeserializeAndValidate_RejectsOversizedDocumentsBeforeParsing()
     {
-        var oversized = new string(' ', RetrievalBenchmarkReportCodec.MaximumDocumentBytes + 1);
+        var oversized = "x" + new string(' ', RetrievalBenchmarkReportCodec.MaximumDocumentBytes);
 
         Assert.Throws<InvalidDataException>(() =>
             RetrievalBenchmarkReportCodec.DeserializeAndValidate(oversized, Fixture));
@@ -74,14 +74,14 @@ public sealed class RetrievalBenchmarkReportCodecTests
     {
         var deeplyNested = new string('[', 18) + "0" + new string(']', 18);
 
-        Assert.Throws<JsonException>(() =>
+        Assert.Throws<JsonReaderException>(() =>
             RetrievalBenchmarkReportCodec.DeserializeAndValidate(deeplyNested, Fixture));
     }
 
     [Fact]
     public void DeserializeAndValidate_RejectsMalformedJson()
     {
-        Assert.Throws<JsonException>(() =>
+        Assert.Throws<JsonReaderException>(() =>
             RetrievalBenchmarkReportCodec.DeserializeAndValidate("{", Fixture));
     }
 
